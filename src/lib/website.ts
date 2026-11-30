@@ -168,7 +168,7 @@ function keyFinding(key: Dnskey, zone: string): Finding {
   };
 }
 
-export async function checkWebsite(input: string): Promise<Project> {
+export async function checkWebsite(input: string, label?: string): Promise<Project> {
   const domain = normalizeDomain(input);
   if (!domain) throw new Error("Enter a valid domain name, for example example.com.");
 
@@ -253,7 +253,7 @@ export async function checkWebsite(input: string): Promise<Project> {
 
   return {
     id: randomUUID(),
-    name: domain,
+    name: label?.trim() || domain,
     source: { kind: "website", ref: `https://${domain}` },
     stack: [],
     createdAt: new Date().toISOString(),

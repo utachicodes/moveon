@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { scanGitHubRepository, ScanError } from "@/lib/github";
 import { buildProject } from "@/lib/scanner";
 import type { Algorithm, Exposure, InventoryItem, ScanFile, ScanInput } from "@/lib/types";
+import { checkWebsite } from "@/lib/website";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,17 @@ export async function POST(request: Request) {
   const mode = body.mode;
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 120) : "";
   if (!name) return bad("Give this assessment a name.");
+
+  if (mode === "website") {
+    const domain = typeof body.domain === "string" ? body.domain.trim() : "";
+    if (!domain) return bad("Enter a domain name.");
+    try {
+      const project = await checkWebsite(domain, name);
+      return NextResponse.json({ project });
+    } catch (error) {
+      return bad(error instanceof Error ? error.message : "The website check could not be completed.");
+    }
+  }
 
   let input: ScanInput;
   if (mode === "github") {
