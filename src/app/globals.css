@@ -1,17 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #080a10;
-  --panel: #10141d;
-  --panel-soft: #0c1017;
-  --border: #232a39;
-  --text: #e8ebf5;
-  --muted: #9aa4bb;
-  --accent: #8b7cff;
-  --accent-soft: #b7adff;
-  --mint: #3fd9bd;
-  --amber: #f6b84a;
-  --rose: #ff7085;
+  --bg: #ffffff;
+  --soft: #f7f7f8;
+  --border: #e5e5e7;
+  --text: #18181b;
+  --muted: #6b7280;
+  --faint: #9ca3af;
 }
 
 * {
@@ -23,49 +18,51 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(900px 500px at 12% -10%, rgba(139, 124, 255, 0.14), transparent 70%),
-    radial-gradient(700px 400px at 95% 5%, rgba(63, 217, 189, 0.08), transparent 70%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: rgba(139, 124, 255, 0.35);
+  background: #e5e7eb;
+}
+
+a {
+  text-underline-offset: 3px;
 }
 
 .card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--panel);
+  background: #ffffff;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 10px;
 }
 
 .card-soft {
-  background: var(--panel-soft);
+  background: var(--soft);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
 .input {
   width: 100%;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel-soft);
+  border-radius: 7px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
   color: var(--text);
-  padding: 0.7rem 0.85rem;
+  padding: 0.6rem 0.75rem;
   font-size: 0.875rem;
   outline: none;
 }
 
 .input::placeholder {
-  color: #6b748a;
+  color: var(--faint);
 }
 
 .input:focus {
-  border-color: rgba(139, 124, 255, 0.7);
-  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.12);
+  border-color: #18181b;
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.06);
 }
 
 .btn {
@@ -73,47 +70,46 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 10px;
-  padding: 0.65rem 1.05rem;
+  border-radius: 7px;
+  padding: 0.55rem 0.9rem;
   font-size: 0.875rem;
-  font-weight: 600;
-  transition: transform 120ms ease, background 160ms ease, border-color 160ms ease;
+  font-weight: 500;
   cursor: pointer;
-}
-
-.btn:active {
-  transform: translateY(1px);
+  transition: background 140ms ease, border-color 140ms ease;
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: #08070f;
+  background: #18181b;
+  color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: var(--accent-soft);
+  background: #3f3f46;
 }
 
 .btn-ghost {
-  border: 1px solid var(--border);
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.02);
 }
 
 .btn-ghost:hover {
-  border-color: #3a4359;
-  background: rgba(255, 255, 255, 0.05);
+  border-color: #18181b;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid var(--border);
-  padding: 0.2rem 0.6rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.02em;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
@@ -122,27 +118,27 @@ body {
 }
 
 .severity-high {
-  color: var(--rose);
-  border-color: rgba(255, 112, 133, 0.35);
-  background: rgba(255, 112, 133, 0.09);
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
 }
 
 .severity-moderate {
-  color: var(--amber);
-  border-color: rgba(246, 184, 74, 0.35);
-  background: rgba(246, 184, 74, 0.09);
+  color: #b45309;
+  border-color: #fde68a;
+  background: #fffbeb;
 }
 
 .severity-info {
-  color: #7cc8ff;
-  border-color: rgba(124, 200, 255, 0.3);
-  background: rgba(124, 200, 255, 0.08);
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  background: #eff6ff;
 }
 
 .severity-none {
-  color: var(--mint);
-  border-color: rgba(63, 217, 189, 0.3);
-  background: rgba(63, 217, 189, 0.08);
+  color: #047857;
+  border-color: #a7f3d0;
+  background: #ecfdf5;
 }
 
 .scroll-thin::-webkit-scrollbar {
@@ -151,7 +147,7 @@ body {
 }
 
 .scroll-thin::-webkit-scrollbar-thumb {
-  background: #2b3346;
+  background: #d4d4d8;
   border-radius: 8px;
 }
 
