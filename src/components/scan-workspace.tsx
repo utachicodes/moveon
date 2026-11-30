@@ -9,7 +9,7 @@ import { buildRoadmap, type RoadmapStep } from "@/lib/roadmap";
 import type { Algorithm, Exposure, Finding, InventoryItem, Project, ScanFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Mode = "github" | "upload" | "manual" | "website";
+type Mode = "github" | "website" | "ssh" | "sbom" | "upload" | "manual";
 type ResultTab = "findings" | "roadmap";
 type Filter = "all" | "high" | "moderate" | "info";
 
@@ -190,6 +190,7 @@ export default function ScanWorkspace() {
   const [mode, setMode] = useState<Mode>("github");
   const [repo, setRepo] = useState("");
   const [domain, setDomain] = useState("");
+  const [sbom, setSbom] = useState("");
   const [name, setName] = useState("");
   const [stack, setStack] = useState("");
   const [files, setFiles] = useState<ScanFile[]>([]);
@@ -217,9 +218,11 @@ export default function ScanWorkspace() {
     try {
       const payload = mode === "github"
         ? { mode, repo, name: name || repo }
-        : mode === "website"
+        : mode === "website" || mode === "ssh"
           ? { mode, domain, name: name || domain }
-          : { mode, name: name || "Manual assessment", files, inventory, stack: stack.split(",").map((s) => s.trim()).filter(Boolean) };
+          : mode === "sbom"
+            ? { mode, sbom, name: name || "SBOM assessment" }
+            : { mode, name: name || "Manual assessment", files, inventory, stack: stack.split(",").map((s) => s.trim()).filter(Boolean) };
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -269,6 +272,8 @@ export default function ScanWorkspace() {
           {([
             ["github", "GitHub repository"],
             ["website", "Website"],
+            ["ssh", "SSH server"],
+            ["sbom", "SBOM"],
             ["upload", "Upload files"],
             ["manual", "Manual inventory"],
           ] as [Mode, string][]).map(([value, label]) => (
@@ -296,10 +301,25 @@ export default function ScanWorkspace() {
               <span className="mb-1 block text-[#6b7280]">Public repository</span>
               <input className="input mono" onChange={(e) => setRepo(e.target.value)} placeholder="owner/repo" value={repo} />
             </label>
-          ) : mode === "website" ? (
+          ) : mode === "website" || mode === "ssh" ? (
             <label className="block text-sm">
-              <span className="mb-1 block text-[#6b7280]">Domain</span>
-              <input className="input mono" onChange={(e) => setDomain(e.target.value)} placeholder="example.com" value={domain} />
+              <span className="mb-1 block text-[#6b7280]">{mode === "ssh" ? "Hostname" : "Domain"}</span>
+              <input
+                className="input mono"
+                onChange={(e) => setDomain(e.target.value)}
+                placeholder={mode === "ssh" ? "ssh.example.com" : "example.com"}
+                value={domain}
+              />
+            </label>
+          ) : mode === "sbom" ? (
+            <label className="block text-sm sm:col-span-2">
+              <span className="mb-1 block text-[#6b7280]">CycloneDX, SPDX JSON, or a package array</span>
+              <textarea
+                className="input mono h-32 resize-y"
+                onChange={(e) => setSbom(e.target.value)}
+                placeholder='{"bomFormat":"CycloneDX","components":[{"name":"jsonwebtoken","version":"9.0.0","purl":"pkg:npm/jsonwebtoken@9.0.0"}]}'
+                value={sbom}
+              />
             </label>
           ) : (
             <label className="block text-sm">
@@ -381,7 +401,7 @@ export default function ScanWorkspace() {
         )}
 
         <div className="mt-5 flex items-center gap-3">
-          <button className="btn btn-primary" disabled={busy || (mode === "github" && !repo.trim()) || (mode === "website" && !domain.trim())} type="submit">
+          <button className="btn btn-primary" disabled={busy || (mode === "github" && !repo.trim()) || ((mode === "website" || mode === "ssh") && !domain.trim()) || (mode === "sbom" && !sbom.trim())} type="submit">
             {busy ? "Scanning" : "Run readiness scan"}
           </button>
           <span className="text-xs text-[#9ca3af]">Never paste private keys or secrets.</span>
