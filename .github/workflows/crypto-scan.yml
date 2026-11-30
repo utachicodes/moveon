@@ -1,0 +1,43 @@
+name: Crypto readiness scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Scan repository
+        run: |
+          npx tsx scripts/scan-cli.ts local . --json \
+            --exclude src/lib/ \
+            --exclude test/ \
+            --exclude scripts/ \
+            --exclude src/components/scan-workspace.tsx \
+            --exclude src/app/api/scan/route.ts \
+            > moveon-report.json
+
+      - name: Gate on high severity findings
+        run: npx tsx scripts/scan-cli.ts gate moveon-report.json --fail-on high
+
+      - name: Upload assessment
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moveon-assessment
+          path: moveon-report.json
+          if-no-files-found: ignore
