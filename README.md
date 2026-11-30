@@ -79,6 +79,8 @@ A repository scan cannot see managed cloud services, proprietary SaaS, runtime c
 - [NIST Migration to PQC Guidance](https://pages.nist.gov/nccoe-migration-post-quantum-cryptography/)
 - [Cryptography Incident Review Group](https://cirg.org/)
 
+The page includes a dated, sourced support matrix in `src/lib/support.ts`. Update the `checked` date and source when a vendor fact changes, and remove claims that cannot be backed by a link.
+
 Move On is independent and is not endorsed, certified, or partnered with CIRG or NIST.
 
 ## License
