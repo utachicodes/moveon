@@ -45,11 +45,10 @@ Copy `.env.example` to `.env.local` and set any of these:
 | `OPENROUTER_API_KEY` | Enables live AI answers through OpenRouter. |
 | `OPENROUTER_MODEL` | Model id, default `openai/gpt-4o-mini`. |
 | `GITHUB_TOKEN` | Raises GitHub API limits for repository and public key checks. |
-| `DATA_DIR` | Scan result storage directory, default `.data`. |
 
 ## Architecture
 
-The app is one Next.js page with small API routes. Scanning is deterministic and runs on the server. AI only interprets findings; it never decides what is a vulnerability. Scan results are stored as JSON files under `DATA_DIR` for the lifetime of the session, and no accounts or cookies are used.
+The app is one Next.js page with small API routes. Scanning is deterministic and runs on the server, but no user data or scan results are saved. Results stay in the browser tab, and the assistant receives them with each question. No accounts, no database, no cookies. Page views are counted with Vercel Web Analytics, which does not use cookies. AI only interprets findings and never decides what is a vulnerability.
 
 The cryptographic key assessment code in `src/lib/keys.ts` is adapted from [matinzd/amiquantumready](https://github.com/matinzd/amiquantumready) under the MIT license. The AI loading state in `src/components/ai-loading-state.tsx` is from [kokonut-labs/kokonutui](https://github.com/kokonut-labs/kokonutui) under the MIT license.
 

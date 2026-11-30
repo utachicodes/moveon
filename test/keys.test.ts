@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { assessKey, buildKeyReport, algorithmName } from "../src/lib/keys/assess";
+import { assessKey, buildKeyReport, algorithmName, explainKey } from "../src/lib/keys/assess";
 import { GITHUB, GITLAB } from "../src/lib/keys/platforms";
 import { fingerprint, parseSshPublicKey } from "../src/lib/keys/parse";
 
@@ -27,6 +27,14 @@ describe("public key assessment (ported from amiquantumready)", () => {
       const key = parseSshPublicKey(await fixture(name));
       expect(assessKey(key, GITHUB).severity).toBe("moderate");
     }
+  });
+
+  it("explains why a public key is not a leak and how it could be abused", async () => {
+    const key = parseSshPublicKey(await fixture("ed25519-256.pub"));
+    const explanation = explainKey(key);
+    expect(explanation.reason).toContain("Shor's algorithm");
+    expect(explanation.attackPath.length).toBeGreaterThan(2);
+    expect(explanation.meaning).toContain("not a leaked secret");
   });
 
   it("produces a stable fingerprint without exposing key material", async () => {

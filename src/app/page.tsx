@@ -60,6 +60,9 @@ export default function Home() {
           <a className="btn btn-primary" href="#scan">Run a readiness scan</a>
           <a className="text-sm text-[#6b7280] underline hover:text-[#18181b]" href="#keys">Check public keys</a>
         </div>
+        <p className="mt-6 text-xs text-[#9ca3af]">
+          No accounts. No saved scan data. No cookies. Page views are counted without cookies.
+        </p>
       </section>
 
       <section className="mt-16 grid gap-8 border-t border-[#e5e5e7] pt-6 sm:grid-cols-3" id="how">

@@ -33,6 +33,57 @@ export function algorithmName(key: ParsedKey): string {
   }
 }
 
+export interface KeyExplanation {
+  reason: string;
+  attackPath: string[];
+  meaning: string;
+}
+
+export function explainKey(key: ParsedKey): KeyExplanation {
+  const general = "This is not a leaked secret. The private key was never published, and Move On never asks for it. The fingerprint is a SHA-256 hash of the public key, used only to identify it.";
+  switch (key.family) {
+    case "rsa":
+      return {
+        reason: "RSA security rests on factoring a large product of two primes. Shor's algorithm would factor that number efficiently on a sufficiently large, fault-tolerant quantum computer.",
+        attackPath: [
+          "GitHub publishes this public key. Anyone can copy it today.",
+          "A large quantum computer could factor the modulus and recover the private key.",
+          "If the key is still accepted for login then, an attacker could authenticate as you.",
+          "No such computer exists today. This key is not broken now.",
+        ],
+        meaning: general,
+      };
+    case "ecdsa":
+    case "ed25519":
+      return {
+        reason: `${key.family === "ed25519" ? "Ed25519" : "ECDSA"} relies on the elliptic curve discrete logarithm problem. Shor's algorithm solves that problem on a sufficiently large, fault-tolerant quantum computer.`,
+        attackPath: [
+          "GitHub publishes this public key. Anyone can copy it today.",
+          "A large quantum computer could derive the private key from the public point.",
+          "If the key is still accepted for login then, an attacker could sign a login challenge as you.",
+          "No such computer exists today. This key is not broken now.",
+        ],
+        meaning: general,
+      };
+    case "dsa":
+      return {
+        reason: "DSA is deprecated today and also relies on the discrete logarithm problem, which Shor's algorithm would solve on a large quantum computer.",
+        attackPath: [
+          "The public key is visible on GitHub and can be copied.",
+          "Modern OpenSSH no longer supports DSA, so this key may already be unusable.",
+          "A future quantum computer could derive the private key if the key were still accepted.",
+        ],
+        meaning: general,
+      };
+    default:
+      return {
+        reason: "This key type was not recognized, so no algorithm-specific reason can be given.",
+        attackPath: ["Check it manually with ssh-keygen -lf before drawing conclusions."],
+        meaning: general,
+      };
+  }
+}
+
 export function assessKey(key: ParsedKey, platform: Platform): { severity: KeySeverity; algorithm: string; summary: string } {
   const algorithm = algorithmName(key);
   const bits = key.bits ?? 0;
@@ -102,6 +153,13 @@ export function buildKeyReport(
     });
     return { overall: unreadable ? "info" : "none", keyCount: 0, algorithms, findings, recommendations };
   }
+
+  findings.push({
+    severity: "info",
+    title: "Public keys are published, not leaked",
+    detail: "GitHub publishes SSH public keys so people can verify commits and log in. The fingerprint shown is a SHA-256 hash of that public key, used to identify it. No private key is exposed, and Move On never requests one. The risk below is conditional: a future quantum computer would have to derive a private key from this public key while the key is still accepted.",
+    count: 0,
+  });
 
   if (dsa) findings.push({ severity: "high", title: "DSA keys found", detail: "DSA keys are deprecated and no longer supported by recent OpenSSH versions.", count: dsa });
   if (weakRsa) findings.push({ severity: "high", title: "RSA keys below 2048 bits", detail: "NIST no longer approves RSA below 2048 bits for new signatures. They have a much smaller safety margin even before quantum computers.", count: weakRsa });

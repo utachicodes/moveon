@@ -12,12 +12,14 @@ export default function KeyCheck() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState<AccountReport | null>(null);
+  const [openKey, setOpenKey] = useState<number | null>(null);
 
   async function check(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     setReport(null);
+    setOpenKey(null);
     try {
       const res = await fetch("/api/keys", {
         method: "POST",
@@ -40,6 +42,15 @@ export default function KeyCheck() {
       <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6b7280]">
         Reads public SSH keys on a GitHub or GitLab.com account and rates the algorithms. Adapted from Am I Quantum Ready.
       </p>
+      <div className="mt-5 max-w-3xl border-l-2 border-[#e5e5e7] pl-4 text-sm leading-6 text-[#6b7280]">
+        <p>
+          Nothing here is leaked. GitHub publishes SSH public keys on purpose so people can verify commits and sign in.
+          The fingerprint is a SHA-256 hash of that public key, used only to recognize it. The private key stays on the owner&apos;s device and is never requested by Move On.
+        </p>
+        <p className="mt-2">
+          The question is not whether the public key is visible. It is whether a future quantum computer could work backwards from the public key to the private key while this key is still accepted for login. Select a key below to see the reason and the path an attacker would need.
+        </p>
+      </div>
 
       <form className="mt-7 flex flex-col gap-3 sm:flex-row" onSubmit={check}>
         <div className="flex gap-5">

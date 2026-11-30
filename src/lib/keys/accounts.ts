@@ -1,7 +1,7 @@
 // Adapted from matinzd/amiquantumready (MIT license).
 // Reads only public SSH and GPG keys. No OAuth and no private data.
 
-import { buildKeyReport, assessKey, algorithmName, type KeyReport, type KeySeverity } from "./assess";
+import { buildKeyReport, assessKey, algorithmName, explainKey, type KeyExplanation, type KeyReport, type KeySeverity } from "./assess";
 import { PLATFORMS, type Platform } from "./platforms";
 import { fingerprint, parseSshPublicKey, type ParsedKey } from "./parse";
 
@@ -119,6 +119,7 @@ export interface CheckedKey {
   severity: KeySeverity;
   summary: string;
   fingerprint: string;
+  explanation: KeyExplanation;
 }
 
 export interface AccountReport {
@@ -152,6 +153,7 @@ export async function runAccountCheck(service: "github" | "gitlab", username: st
         severity: assessment.severity,
         summary: assessment.summary,
         fingerprint: await fingerprint(key.blob),
+        explanation: explainKey(key),
       });
     } catch {
       unreadable += 1;

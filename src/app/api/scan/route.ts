@@ -1,7 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { scanGitHubRepository, ScanError } from "@/lib/github";
 import { buildProject } from "@/lib/scanner";
-import { newId, saveProject } from "@/lib/store";
 import type { Algorithm, Exposure, InventoryItem, ScanFile, ScanInput } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -84,10 +84,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const project = buildProject(input, newId());
-    await saveProject(project);
-    return NextResponse.json({ id: project.id }, { status: 201 });
+    const project = buildProject(input, randomUUID());
+    return NextResponse.json({ project });
   } catch {
-    return bad("The scan could not be saved. Try again.", 500);
+    return bad("The scan could not be completed. Try again.", 500);
   }
 }

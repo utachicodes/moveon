@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import AILoadingState, { type AgentStep } from "@/components/ai-loading-state";
+import { toMarkdown } from "@/lib/export";
 import { buildRoadmap, type RoadmapStep } from "@/lib/roadmap";
 import type { Algorithm, Exposure, Finding, InventoryItem, Project, ScanFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -189,7 +190,7 @@ function RoadmapList({ steps }: { steps: RoadmapStep[] }) {
   );
 }
 
-function AssistantPanel({ projectId }: { projectId: string }) {
+function AssistantPanel({ project }: { project: Project }) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [mode, setMode] = useState<"offline" | "live" | null>(null);
@@ -209,10 +210,10 @@ function AssistantPanel({ projectId }: { projectId: string }) {
       setSteps((prev) => prev.map((s, i) => (i < current ? { ...s, status: "done" } : i === current ? { ...s, status: "running" } : s)));
     }, 600);
     try {
-      const res = await fetch(`/api/projects/${projectId}/assistant`, {
+      const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({ question: text, project }),
       });
       const data = (await res.json()) as { answer?: string; mode?: "offline" | "live"; error?: string };
       if (!res.ok || !data.answer) throw new Error(data.error || "The assistant could not answer.");
@@ -311,11 +312,9 @@ export default function ScanWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { id?: string; error?: string };
-      if (!res.ok || !data.id) throw new Error(data.error || "The scan could not be completed.");
-      const loaded = await fetch(`/api/projects/${data.id}`);
-      if (!loaded.ok) throw new Error("The assessment could not be loaded.");
-      setProject((await loaded.json()) as Project);
+      const data = (await res.json()) as { project?: Project; error?: string };
+      if (!res.ok || !data.project) throw new Error(data.error || "The scan could not be completed.");
+      setProject(data.project);
       setResultTab("findings");
       progress(true);
     } catch (err) {
@@ -332,6 +331,18 @@ export default function ScanWorkspace() {
     const read = await Promise.all(selected.map(async (file) => ({ path: file.name, content: await file.text() })));
     setFiles((prev) => [...prev, ...read].slice(0, 80));
     e.target.value = "";
+  }
+
+  function download(format: "md" | "json") {
+    if (!project) return;
+    const content = format === "md" ? toMarkdown(project) : JSON.stringify(project, null, 2);
+    const blob = new Blob([content], { type: format === "md" ? "text/markdown" : "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "assessment"}-assessment.${format === "md" ? "md" : "json"}`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -472,8 +483,8 @@ export default function ScanWorkspace() {
               </p>
             </div>
             <div className="flex gap-4 text-sm">
-              <a className="underline decoration-[#d4d4d8] hover:text-[#18181b]" download href={`/api/projects/${project.id}/export?format=md`}>Markdown</a>
-              <a className="underline decoration-[#d4d4d8] hover:text-[#18181b]" download href={`/api/projects/${project.id}/export?format=json`}>JSON</a>
+              <button className="underline decoration-[#d4d4d8] hover:text-[#18181b]" onClick={() => download("md")} type="button">Markdown</button>
+              <button className="underline decoration-[#d4d4d8] hover:text-[#18181b]" onClick={() => download("json")} type="button">JSON</button>
             </div>
           </div>
 
@@ -498,7 +509,7 @@ export default function ScanWorkspace() {
           <div className="mt-4">
             {resultTab === "findings" && <FindingsList findings={project.findings} />}
             {resultTab === "roadmap" && <RoadmapList steps={buildRoadmap(project)} />}
-            {resultTab === "assistant" && <AssistantPanel projectId={project.id} />}
+            {resultTab === "assistant" && <AssistantPanel project={project} />}
           </div>
 
           <details className="mt-6 card-soft p-4 text-sm text-[#6b7280]">
