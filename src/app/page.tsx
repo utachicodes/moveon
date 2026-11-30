@@ -1,6 +1,7 @@
 import KeyCheck from "@/components/key-check";
 import ScanWorkspace from "@/components/scan-workspace";
 import { LIMITATIONS } from "@/lib/standards";
+import { SUPPORT_FACTS } from "@/lib/support";
 
 const STEPS = [
   {
@@ -44,6 +45,7 @@ export default function Home() {
           <a className="hover:text-[#18181b]" href="#scan">Scan</a>
           <a className="hover:text-[#18181b]" href="#keys">Public keys</a>
           <a className="hover:text-[#18181b]" href="#how">How it works</a>
+          <a className="hover:text-[#18181b]" href="#support">Support</a>
           <a className="hover:text-[#18181b]" href="https://github.com/utachicodes/moveon" rel="noreferrer" target="_blank">GitHub</a>
         </nav>
       </header>
@@ -87,6 +89,25 @@ export default function Home() {
         <p className="mt-5 text-sm leading-6">
           Findings are leads for a human reviewer. Move On never claims a system is compromised, and never declares a system quantum-safe.
         </p>
+      </section>
+
+      <section className="mt-16 border-t border-[#e5e5e7] pt-6" id="support">
+        <h2 className="text-xl font-medium">Vendor and standard support</h2>
+        <p className="mt-2 text-sm leading-6 text-[#6b7280]">
+          Every claim below is dated and linked. If a vendor has not published a fact, it is not listed here.
+        </p>
+        <div className="mt-4 divide-y divide-[#e5e5e7]">
+          {SUPPORT_FACTS.map((fact) => (
+            <div className="py-4" key={fact.id}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-sm font-medium">{fact.title}</p>
+                <p className="text-xs text-[#9ca3af]">{fact.area} / checked {fact.checked}</p>
+              </div>
+              <p className="mt-1 text-sm leading-6 text-[#6b7280]">{fact.statement}</p>
+              <a className="mt-2 inline-block text-xs underline decoration-[#d4d4d8]" href={fact.source} rel="noreferrer" target="_blank">{fact.sourceLabel}</a>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="mt-16 border-t border-[#e5e5e7] pt-6" id="sources">
