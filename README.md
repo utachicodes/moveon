@@ -46,6 +46,21 @@ Copy `.env.example` to `.env.local` and set any of these:
 | --- | --- |
 | `GITHUB_TOKEN` | Raises GitHub API limits for repository and public key checks. |
 
+## CLI and CI
+
+The same deterministic scanner runs without the website:
+
+```bash
+npm run scan -- local . --json > report.json
+npm run scan -- website example.com --fail-on high
+npm run scan -- ssh ssh.example.com
+npm run scan -- sbom bom.json
+npm run scan -- compare old-report.json report.json
+npm run scan -- gate report.json --fail-on high
+```
+
+`gate` exits non-zero when a finding meets the chosen threshold, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new high severity finding. No API key or account is needed for local scans.
+
 ## Architecture
 
 The app is one Next.js page with small API routes. Scanning is deterministic and runs on the server: a GitHub repository read, a DNS lookup, a TLS handshake, and HTTP header inspection all happen without any model. No user data or scan results are saved; results stay in the browser tab. There are no accounts, no database, and no cookies. Page views are counted with Vercel Web Analytics, which does not use cookies.
