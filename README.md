@@ -12,13 +12,15 @@ Move On is a single-page developer tool for post-quantum cryptography readiness.
 
 ## What it does
 
-- Scans a public GitHub repository, checks a website, or accepts uploaded source files and a pasted inventory.
+- Scans a public GitHub repository, checks a website, reads an SSH server handshake, parses an SBOM, or accepts uploaded source files and a pasted inventory.
 - Inspects a website in one pass: DNSSEC keys, a real TLS handshake (protocol, cipher, certificate chain, signature algorithm, key size, validity), and HTTP security headers.
 - Detects RSA, ECC, ECDH, ECDSA, Ed25519, DSA, JWT signing algorithms, TLS configuration, and crypto libraries.
-- Separates confirmed usage from suspected dependencies, and never calls a finding "broken".
+- Separates confirmed usage from suspected dependencies, reports positive post-quantum adoption, and never calls a finding "broken".
 - Scores findings by severity, exposure, migration complexity, and confidence.
 - Produces a NIST-aligned migration roadmap with tests and verification steps.
 - Checks public SSH keys on GitHub and GitLab accounts using reusable code from Am I Quantum Ready.
+- Computes a priority score from data sensitivity, retention, and exposure, and publishes the formula.
+- Compares two assessments by pasting an older JSON report, with no storage.
 - Copies or exports a technical assessment as Markdown or JSON, with copy controls for individual findings and fingerprints.
 
 ## Quick start

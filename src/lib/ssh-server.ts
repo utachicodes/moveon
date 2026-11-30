@@ -6,7 +6,7 @@ import net from "node:net";
 import { REPLACEMENTS } from "./standards";
 import type { Finding, Severity } from "./types";
 
-const ORDER: Record<Severity, number> = { high: 0, moderate: 1, info: 2 };
+const ORDER: Record<Severity, number> = { high: 0, moderate: 1, info: 2, positive: 3 };
 
 export interface SshServerFacts {
   host: string;
@@ -166,7 +166,7 @@ export function assessSshServer(facts: SshServerFacts): Finding[] {
   const ciphers = facts.ciphers.join(",");
 
   if (/mlkem|sntrup|kyber|pq/i.test(kex)) {
-    add(findings, "ssh-pq-kex", "Post-quantum key exchange offered", "TLS", "info",
+    add(findings, "ssh-pq-kex", "Post-quantum key exchange offered", "TLS", "positive",
       `The server offers ${facts.kex.filter((k) => /mlkem|sntrup|kyber|pq/i.test(k)).join(", ")}. This protects the session from later decryption by a quantum computer. It does not change the host key algorithm.`,
       "Keep OpenSSH and client software updated so the hybrid group is selected.", kex);
   } else {

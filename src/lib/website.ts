@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { summarize } from "./scanner";
+import { DEFAULT_CONTEXT } from "./score";
 import { assessTls, inspectTls } from "./tls";
 import { REPLACEMENTS } from "./standards";
 import type { Algorithm, Finding, Project, Severity } from "./types";
@@ -236,5 +237,6 @@ export async function checkWebsite(input: string, label?: string): Promise<Proje
     findings,
     summary: summarize(findings),
     limits,
+    context: DEFAULT_CONTEXT,
   };
 }
