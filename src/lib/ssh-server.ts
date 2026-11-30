@@ -52,7 +52,7 @@ function kexinitPacket(): Buffer {
     Buffer.alloc(16),
     writeString("mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256,diffie-hellman-group14-sha256"),
     writeString("ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"),
-    empty, empty, empty, empty, empty, empty, empty,
+    empty, empty, empty, empty, empty, empty, empty, empty,
     Buffer.from([0]),
     Buffer.alloc(4),
   ];
@@ -86,9 +86,11 @@ export async function inspectSshServer(input: string, port = 22): Promise<SshSer
     let bannerDone = false;
     let buffer = Buffer.alloc(0);
     let finished = false;
+    const hardTimer = setTimeout(() => finish("Connection timed out."), 9_000);
     const finish = (error: string | null) => {
       if (finished) return;
       finished = true;
+      clearTimeout(hardTimer);
       socket.destroy();
       resolve({ ...facts, error });
     };
@@ -111,9 +113,13 @@ export async function inspectSshServer(input: string, port = 22): Promise<SshSer
         if (length < 1 || length > 256_000 || buffer.length < 4 + length) break;
         const packet = buffer.subarray(4, 4 + length);
         buffer = buffer.subarray(4 + length);
-        if (packet[0] === 20) {
+        // SSH binary packet: uint32 length, byte padding_length, payload,
+        // padding. The first payload byte is the message type.
+        const paddingLength = packet[0] ?? 0;
+        const messageType = packet[1];
+        if (messageType === 20) {
           try {
-            const parsed = parseKexinit(packet.subarray(1));
+            const parsed = parseKexinit(packet.subarray(2, length - paddingLength));
             Object.assign(facts, parsed);
             finish(null);
             return;
@@ -122,7 +128,7 @@ export async function inspectSshServer(input: string, port = 22): Promise<SshSer
             return;
           }
         }
-        if (packet[0] === 21 || packet[0] > 49) {
+        if (messageType === 1 || messageType === 21) {
           finish("The server closed the algorithm exchange early.");
           return;
         }
