@@ -13,7 +13,7 @@ const STEPS = [
   },
   {
     title: "Migrate",
-    text: "Get a prioritized roadmap, NIST replacements, verification tests, and an assistant grounded in your results.",
+    text: "Get a prioritized roadmap, NIST replacements, verification tests, and evidence you can hand to a reviewer.",
   },
 ];
 

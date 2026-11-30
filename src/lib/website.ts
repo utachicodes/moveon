@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { summarize } from "./scanner";
+import { assessTls, inspectTls } from "./tls";
 import { REPLACEMENTS } from "./standards";
 import type { Algorithm, Finding, Project, Severity } from "./types";
 
@@ -172,16 +173,20 @@ export async function checkWebsite(input: string, label?: string): Promise<Proje
   const domain = normalizeDomain(input);
   if (!domain) throw new Error("Enter a valid domain name, for example example.com.");
 
-  const findings: Finding[] = [];
-  let dns: Awaited<ReturnType<typeof lookupDomain>> | null = null;
-  let dnsError = "";
-  try {
-    dns = await lookupDomain(domain);
-  } catch (error) {
-    dnsError = error instanceof Error ? error.message : "The DNS lookup failed.";
-  }
+  // Run DNS, TLS and HTTP header inspection at the same time. Each check is
+  // independent and evidence is kept with the finding it supports.
+  const [dnsResult, tlsResult] = await Promise.allSettled([
+    lookupDomain(domain),
+    inspectTls(domain),
+  ]);
 
-  if (dns) {
+  const findings: Finding[] = [];
+  const limits: string[] = [];
+
+  let dnsError = "";
+  if (dnsResult.status === "fulfilled") {
+    const dns = dnsResult.value;
+
     if (dns.validationError) findings.push({
       id: "dnssec-failing", ruleId: "dnssec-failing", title: "Google Public DNS could not validate this domain",
       algorithm: "Unknown", category: "configuration", severity: "info", confidence: "high", usage: "confirmed",
@@ -204,52 +209,22 @@ export async function checkWebsite(input: string, label?: string): Promise<Proje
       tags: ["dnssec"],
     });
 
-    findings.push(...dns.keys.map((k) => keyFinding(k, dns!.zone)));
+    findings.push(...dns.keys.map((key) => keyFinding(key, dns.zone)));
+  } else {
+    dnsError = dnsResult.reason instanceof Error ? dnsResult.reason.message : "The DNS lookup failed.";
+    limits.push(`DNSSEC lookup failed: ${dnsError}`);
   }
 
-  let httpsNote = "";
-  try {
-    const res = await fetch(`https://${domain}`, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(8_000),
-      headers: { "User-Agent": "move-on-readiness-check" },
-    });
-    httpsNote = `HTTP ${res.status}, final URL ${res.url}`;
-    if (!res.headers.has("strict-transport-security")) findings.push({
-      id: "hsts-missing", ruleId: "hsts-missing", title: "No HSTS header observed",
-      algorithm: "TLS", category: "configuration", severity: "info", confidence: "medium", usage: "suspected",
-      exposure: "internet", complexity: "low",
-      detail: "The response did not include a Strict-Transport-Security header. This is not a quantum issue. HSTS tells browsers to use HTTPS only, which also prevents protocol downgrade.",
-      recommendation: "Set a Strict-Transport-Security header at the origin or edge if it is not already set elsewhere.",
-      replacement: REPLACEMENTS.TLS.primary, references: REPLACEMENTS.TLS.references,
-      evidence: [{ file: `https://${domain}`, line: null, snippet: httpsNote, ruleId: "hsts-missing" }],
-      tags: ["tls", "headers"],
-    });
-  } catch {
-    findings.push({
-      id: "https-unreachable", ruleId: "https-unreachable", title: "Website could not be reached over HTTPS",
-      algorithm: "TLS", category: "configuration", severity: "info", confidence: "medium", usage: "unknown",
-      exposure: "internet", complexity: "medium",
-      detail: "Move On could not complete an HTTPS request to this host. It may be down, block automated requests, or use a nonstandard port. Nothing about its cryptography can be concluded.",
-      recommendation: "Check the endpoint manually and add it to your inventory for separate verification.",
-      replacement: REPLACEMENTS.TLS.primary, references: REPLACEMENTS.TLS.references,
-      evidence: [{ file: `https://${domain}`, line: null, snippet: "request failed or timed out", ruleId: "https-unreachable" }],
-      tags: ["tls"],
-    });
+  if (tlsResult.status === "fulfilled") {
+    findings.push(...assessTls(tlsResult.value));
+  } else {
+    const message = tlsResult.reason instanceof Error ? tlsResult.reason.message : "The TLS lookup failed.";
+    limits.push(`TLS inspection failed: ${message}`);
   }
-
-  findings.push({
-    id: "pq-kex-unverified", ruleId: "pq-kex-unverified", title: "Post-quantum key exchange not verified",
-    algorithm: "TLS", category: "configuration", severity: "info", confidence: "low", usage: "unknown",
-    exposure: "internet", complexity: "medium",
-    detail: "This check reads public DNS records and HTTP response headers. It cannot see which TLS key exchange the server negotiated. A TLS handshake inspection is needed to confirm hybrid post-quantum key exchange.",
-    recommendation: "Test the endpoint with a TLS scanner that reports the negotiated key share, for example X25519MLKEM768.",
-    replacement: REPLACEMENTS.TLS.primary, references: REPLACEMENTS.TLS.references,
-    evidence: [{ file: domain, line: null, snippet: "no TLS handshake data available", ruleId: "pq-kex-unverified" }],
-    tags: ["tls", "human-review"],
-  });
 
   findings.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity));
+  limits.push("DNSKEY records for the whole zone are shown. Some may be published temporarily during a key rollover and not be in active use.");
+  limits.push("The TLS check opens a fresh connection from this server. A CDN or load balancer may present a different certificate than the origin.");
 
   return {
     id: randomUUID(),
@@ -260,10 +235,6 @@ export async function checkWebsite(input: string, label?: string): Promise<Proje
     filesScanned: 0,
     findings,
     summary: summarize(findings),
-    limits: [
-      ...(dnsError ? [`DNSSEC lookup failed: ${dnsError}`] : []),
-      "Only public DNS records and HTTP response headers are read. TLS certificates, ciphers, and negotiated key exchange need a separate TLS scan.",
-      "DNSKEY records for the whole zone are shown. Some may be published temporarily during a key rollover and not be in active use.",
-    ],
+    limits,
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import CopyButton from "@/components/copy-button";
 import type { AccountReport } from "@/lib/keys/accounts";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +99,12 @@ export default function KeyCheck() {
                       <td className="py-2 pr-3">{key.algorithm}</td>
                       <td className="pr-3 text-[#6b7280]">{key.use}</td>
                       <td className={cn("pr-3", `severity-${key.severity}`)}>{key.severity}</td>
-                      <td className="mono hidden truncate text-xs text-[#9ca3af] sm:table-cell">{key.fingerprint.slice(0, 28)}...</td>
+                      <td className="hidden sm:table-cell">
+                        <div className="flex items-center gap-2">
+                          <span className="mono truncate text-xs text-[#9ca3af]">{key.fingerprint.slice(0, 28)}...</span>
+                          <CopyButton iconOnly label="Copy fingerprint" title="Copy fingerprint" value={key.fingerprint} />
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

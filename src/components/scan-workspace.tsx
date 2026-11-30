@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import AILoadingState, { type AgentStep } from "@/components/ai-loading-state";
+import CopyButton from "@/components/copy-button";
+import { useProgressSteps } from "@/components/use-progress-steps";
 import { toMarkdown } from "@/lib/export";
 import { buildRoadmap, type RoadmapStep } from "@/lib/roadmap";
 import type { Algorithm, Exposure, Finding, InventoryItem, Project, ScanFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Mode = "github" | "upload" | "manual" | "website";
-type ResultTab = "findings" | "roadmap" | "assistant" | "agent";
+type ResultTab = "findings" | "roadmap";
 type Filter = "all" | "high" | "moderate" | "info";
 
 const SCAN_STEPS: AgentStep[] = [
@@ -16,18 +18,6 @@ const SCAN_STEPS: AgentStep[] = [
   { id: "match", label: "Matching cryptographic patterns", status: "pending", detail: ["source and configuration", "dependency manifests"] },
   { id: "assess", label: "Assessing risk and confidence", status: "pending", detail: ["separating confirmed from suspected", "checking exposure"] },
   { id: "roadmap", label: "Writing the migration roadmap", status: "pending", detail: ["mapping NIST replacements", "adding verification tests"] },
-];
-
-const ANSWER_STEPS: AgentStep[] = [
-  { id: "read", label: "Reading the scan results", status: "pending", detail: ["grounding answer in evidence"] },
-  { id: "map", label: "Mapping NIST replacements", status: "pending", detail: ["checking algorithm roles"] },
-  { id: "write", label: "Writing the migration answer", status: "pending", detail: ["citing evidence", "listing verification steps"] },
-];
-
-const SUGGESTIONS = [
-  "How do I migrate my Node.js authentication service from RSA to post-quantum signatures?",
-  "Which findings need attention first and why?",
-  "What should I test to verify the migration?",
 ];
 
 const EXPOSURES: Exposure[] = ["internet", "internal", "local", "unknown"];
@@ -144,12 +134,18 @@ function FindingsList({ findings }: { findings: Finding[] }) {
                 </div>
                 <p><span className="font-medium">Replacement:</span> {f.replacement}</p>
                 <p><span className="font-medium">Next action:</span> {f.recommendation}</p>
-                <p className="text-xs text-[#9ca3af]">
-                  {f.tags.join(" / ")}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <CopyButton
+                    iconOnly
+                    label="Copy finding"
+                    title="Copy finding as text"
+                    value={`${f.title}\nSeverity: ${f.severity} / ${f.usage} / ${f.confidence} confidence\n${f.detail}\n\nReplacement: ${f.replacement}\nNext action: ${f.recommendation}\n\nEvidence:\n${f.evidence.map((e) => `${e.file || "inventory"}${e.line ? `:${e.line}` : ""}: ${e.snippet}`).join("\n")}`}
+                  />
+                  <span className="text-xs text-[#9ca3af]">{f.tags.join(" / ")}</span>
                   {f.references.map((ref) => (
-                    <a className="ml-3 underline" href={ref} key={ref} rel="noreferrer" target="_blank">source</a>
+                    <a className="text-xs underline" href={ref} key={ref} rel="noreferrer" target="_blank">source</a>
                   ))}
-                </p>
+                </div>
               </div>
             )}
           </div>
@@ -190,77 +186,6 @@ function RoadmapList({ steps }: { steps: RoadmapStep[] }) {
   );
 }
 
-function AssistantPanel({ project }: { project: Project }) {
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [mode, setMode] = useState<"offline" | "live" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [steps, setSteps] = useState<AgentStep[]>(ANSWER_STEPS);
-
-  async function ask(text: string) {
-    if (!text.trim() || busy) return;
-    setQuestion(text);
-    setBusy(true);
-    setAnswer("");
-    setMode(null);
-    setSteps(ANSWER_STEPS.map((s, i) => ({ ...s, status: i === 0 ? "running" : "pending" })));
-    let current = 0;
-    const timer = setInterval(() => {
-      current += 1;
-      setSteps((prev) => prev.map((s, i) => (i < current ? { ...s, status: "done" } : i === current ? { ...s, status: "running" } : s)));
-    }, 600);
-    try {
-      const res = await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, project }),
-      });
-      const data = (await res.json()) as { answer?: string; mode?: "offline" | "live"; error?: string };
-      if (!res.ok || !data.answer) throw new Error(data.error || "The assistant could not answer.");
-      setAnswer(data.answer);
-      setMode(data.mode ?? "offline");
-      setSteps((prev) => prev.map((s) => ({ ...s, status: "done" })));
-    } catch (error) {
-      setAnswer(error instanceof Error ? error.message : "The assistant could not answer.");
-      setSteps((prev) => prev.map((s) => (s.status === "running" ? { ...s, status: "error" } : s)));
-    } finally {
-      clearInterval(timer);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#6b7280]">
-          {SUGGESTIONS.map((s) => (
-            <button className="underline decoration-[#d4d4d8] hover:text-[#18181b]" key={s} onClick={() => ask(s)} type="button">{s}</button>
-          ))}
-        </div>
-        <form
-          className="mt-5 flex flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => { e.preventDefault(); void ask(question); }}
-        >
-          <input
-            className="input flex-1"
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask about your findings, a migration, or tests"
-            value={question}
-          />
-          <button className="btn btn-primary" disabled={busy} type="submit">{busy ? "Working" : "Ask"}</button>
-        </form>
-        {busy && <AILoadingState className="mt-5 justify-start" steps={steps} />}
-      </div>
-      {answer && (
-        <div className="border-t border-[#e5e5e7] pt-5">
-          <p className="mb-3 text-xs text-[#9ca3af]">Answer, {mode === "live" ? "live model" : "offline mode"}</p>
-          <Markdown text={answer} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function ScanWorkspace() {
   const [mode, setMode] = useState<Mode>("github");
   const [repo, setRepo] = useState("");
@@ -278,34 +203,16 @@ export default function ScanWorkspace() {
   const [invDetail, setInvDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [steps, setSteps] = useState<AgentStep[]>(SCAN_STEPS);
   const [project, setProject] = useState<Project | null>(null);
   const [resultTab, setResultTab] = useState<ResultTab>("findings");
-  const [agentPrompt, setAgentPrompt] = useState("");
-  const [agentMode, setAgentMode] = useState<"offline" | "live" | null>(null);
-  const [agentBusy, setAgentBusy] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  function progress(done: boolean) {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
-    setSteps((prev) => prev.map((s) => ({
-      ...s,
-      status: done ? "done" : s.status === "running" ? "error" : s.status,
-    })));
-  }
+  const scanProgress = useProgressSteps(SCAN_STEPS);
 
   async function run(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     setProject(null);
-    let current = 0;
-    setSteps(SCAN_STEPS.map((s, i) => ({ ...s, status: i === 0 ? "running" : "pending" })));
-    timerRef.current = setInterval(() => {
-      current += 1;
-      setSteps((prev) => prev.map((s, i) => (i < current ? { ...s, status: "done" } : i === current ? { ...s, status: "running" } : s)));
-    }, 700);
+    scanProgress.start();
 
     try {
       const payload = mode === "github"
@@ -320,14 +227,13 @@ export default function ScanWorkspace() {
       });
       const data = (await res.json()) as { project?: Project; error?: string };
       if (!res.ok || !data.project) throw new Error(data.error || "The scan could not be completed.");
+      await scanProgress.settle(true, 2600);
       setProject(data.project);
       setResultTab("findings");
-      progress(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The scan could not be completed.");
-      progress(false);
+      await scanProgress.settle(false, 600);
     } finally {
-      if (timerRef.current) clearInterval(timerRef.current);
       setBusy(false);
     }
   }
@@ -337,27 +243,6 @@ export default function ScanWorkspace() {
     const read = await Promise.all(selected.map(async (file) => ({ path: file.name, content: await file.text() })));
     setFiles((prev) => [...prev, ...read].slice(0, 80));
     e.target.value = "";
-  }
-
-  async function loadAgentPrompt(current: Project) {
-    if (agentPrompt || agentBusy) return;
-    setAgentBusy(true);
-    try {
-      const res = await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "agent-prompt", question: "Generate the handoff prompt", project: current }),
-      });
-      const data = (await res.json()) as { answer?: string; mode?: "offline" | "live"; error?: string };
-      if (!res.ok || !data.answer) throw new Error(data.error || "The prompt could not be generated.");
-      setAgentPrompt(data.answer);
-      setAgentMode(data.mode ?? "offline");
-    } catch {
-      setAgentPrompt("The handoff prompt could not be generated. Try again.");
-      setAgentMode(null);
-    } finally {
-      setAgentBusy(false);
-    }
   }
 
   function download(format: "md" | "json") {
@@ -503,7 +388,7 @@ export default function ScanWorkspace() {
         </div>
       </form>
 
-      {busy && <AILoadingState className="mt-6 justify-start" steps={steps} />}
+      {busy && <AILoadingState className="mt-6 justify-start" steps={scanProgress.steps} />}
       {error && <p className="mt-4 rounded-lg border border-[#dc2626]/40 bg-[#dc2626]/10 p-3 text-sm text-[#b91c1c]">{error}</p>}
 
       {project && (
@@ -515,29 +400,28 @@ export default function ScanWorkspace() {
                 {new Date(project.createdAt).toLocaleString()} / {project.source.kind} / posture: {project.summary.posture.replace("-", " ")}
               </p>
             </div>
-            <div className="flex gap-4 text-sm">
-              <button className="underline decoration-[#d4d4d8] hover:text-[#18181b]" onClick={() => download("md")} type="button">Markdown</button>
-              <button className="underline decoration-[#d4d4d8] hover:text-[#18181b]" onClick={() => download("json")} type="button">JSON</button>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton label="Copy report" value={toMarkdown(project)} />
+              <CopyButton label="Copy JSON" value={JSON.stringify(project, null, 2)} />
+              <button className="btn btn-ghost !px-2.5 !py-1.5 !text-xs" onClick={() => download("md")} type="button">Markdown</button>
+              <button className="btn btn-ghost !px-2.5 !py-1.5 !text-xs" onClick={() => download("json")} type="button">JSON</button>
             </div>
           </div>
 
           <div className="mt-6"><SummaryCards project={project} /></div>
 
           <div className="mt-8 flex gap-6 border-b border-[#e5e5e7]">
-            {(["findings", "roadmap", "assistant", "agent"] as ResultTab[]).map((value) => (
+            {(["findings", "roadmap"] as ResultTab[]).map((value) => (
               <button
                 className={cn(
                   "-mb-px border-b-2 pb-2 text-sm capitalize",
                   resultTab === value ? "border-[#18181b] text-[#18181b]" : "border-transparent text-[#6b7280]",
                 )}
                 key={value}
-                onClick={() => {
-                  setResultTab(value);
-                  if (value === "agent") void loadAgentPrompt(project);
-                }}
+                onClick={() => setResultTab(value)}
                 type="button"
               >
-                {value === "agent" ? "agent prompt" : value}
+                {value}
               </button>
             ))}
           </div>
@@ -545,33 +429,6 @@ export default function ScanWorkspace() {
           <div className="mt-6">
             {resultTab === "findings" && <FindingsList findings={project.findings} />}
             {resultTab === "roadmap" && <RoadmapList steps={buildRoadmap(project)} />}
-            {resultTab === "assistant" && <AssistantPanel project={project} />}
-            {resultTab === "agent" && (
-              <div>
-                <p className="text-sm leading-6 text-[#6b7280]">
-                  A ready-to-paste prompt for a coding agent. It tells the model to implement the migration, keep suspected dependencies unverified, use ML-DSA for signatures and ML-KEM for key establishment, add tests, and require human review.
-                </p>
-                {agentBusy && <AILoadingState className="mt-5 justify-start" steps={[
-                  { id: "collect", label: "Reading findings", status: "running" },
-                  { id: "write", label: "Writing the handoff prompt", status: "pending" },
-                ]} />}
-                {agentPrompt && (
-                  <>
-                    <pre className="mono mt-5 max-h-96 overflow-auto whitespace-pre-wrap rounded border border-[#e5e5e7] bg-[#fafafa] p-4 text-xs leading-5">{agentPrompt}</pre>
-                    <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-                      <button
-                        className="underline decoration-[#d4d4d8]"
-                        onClick={() => navigator.clipboard.writeText(agentPrompt)}
-                        type="button"
-                      >
-                        Copy prompt
-                      </button>
-                      <span className="text-xs text-[#9ca3af]">{agentMode === "live" ? "written by the live model" : "generated locally from the findings"}</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </div>
 
           <details className="mt-6 card-soft p-4 text-sm text-[#6b7280]">
