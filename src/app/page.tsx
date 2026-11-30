@@ -39,10 +39,7 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
       <header className="flex items-center justify-between py-7">
-        <a className="flex items-center gap-2 text-sm font-semibold" href="#top">
-          <span className="grid size-6 place-items-center rounded bg-[#18181b] text-[11px] font-semibold text-white">M</span>
-          move on
-        </a>
+        <a className="text-sm font-semibold" href="#top">move on</a>
         <nav className="flex flex-wrap items-center gap-5 text-sm text-[#6b7280]">
           <a className="hover:text-[#18181b]" href="#scan">Scan</a>
           <a className="hover:text-[#18181b]" href="#keys">Public keys</a>
