@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { scanGitHubRepository, ScanError } from "@/lib/github";
-import { buildProject } from "@/lib/scanner";
+import { buildProject, summarize } from "@/lib/scanner";
+import { checkSbom } from "@/lib/sbom";
+import { assessSshServer, inspectSshServer } from "@/lib/ssh-server";
 import type { Algorithm, Exposure, InventoryItem, ScanFile, ScanInput } from "@/lib/types";
 import { checkWebsite } from "@/lib/website";
 
@@ -17,6 +19,25 @@ function bad(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+async function buildHandshakeProject(host: string, label: string) {
+  const facts = await inspectSshServer(host);
+  const findings = assessSshServer(facts);
+  return {
+    id: randomUUID(),
+    name: label || host,
+    source: { kind: "website" as const, ref: `ssh://${host}` },
+    stack: [],
+    createdAt: new Date().toISOString(),
+    filesScanned: 0,
+    findings,
+    summary: summarize(findings),
+    limits: [
+      "This reads the public handshake only. No login is attempted and no keys are exchanged.",
+      "The server may offer different algorithms to different clients depending on the connecting address.",
+    ],
+  };
+}
+
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
   try {
@@ -29,14 +50,27 @@ export async function POST(request: Request) {
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 120) : "";
   if (!name) return bad("Give this assessment a name.");
 
-  if (mode === "website") {
+  if (mode === "website" || mode === "ssh") {
     const domain = typeof body.domain === "string" ? body.domain.trim() : "";
-    if (!domain) return bad("Enter a domain name.");
+    if (!domain) return bad(mode === "ssh" ? "Enter a hostname." : "Enter a domain name.");
     try {
-      const project = await checkWebsite(domain, name);
+      const project = mode === "website"
+        ? await checkWebsite(domain, name)
+        : await buildHandshakeProject(domain, name);
       return NextResponse.json({ project });
     } catch (error) {
-      return bad(error instanceof Error ? error.message : "The website check could not be completed.");
+      return bad(error instanceof Error ? error.message : "The check could not be completed.");
+    }
+  }
+
+  if (mode === "sbom") {
+    const text = typeof body.sbom === "string" ? body.sbom.trim() : "";
+    if (!text) return bad("Paste an SBOM or choose a JSON file.");
+    try {
+      const project = await checkSbom(text, name);
+      return NextResponse.json({ project });
+    } catch (error) {
+      return bad(error instanceof Error ? error.message : "The SBOM could not be read.");
     }
   }
 
