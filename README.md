@@ -12,12 +12,13 @@ Move On is a single-page developer tool for post-quantum cryptography readiness.
 
 ## What it does
 
-- Scans a public GitHub repository, uploaded source files, or a pasted inventory.
+- Scans a public GitHub repository, checks a website's public DNSSEC and HTTPS headers, or accepts uploaded source files and a pasted inventory.
 - Detects RSA, ECC, ECDH, ECDSA, Ed25519, DSA, JWT signing algorithms, TLS configuration, and crypto libraries.
 - Separates confirmed usage from suspected dependencies, and never calls a finding "broken".
 - Scores findings by severity, exposure, migration complexity, and confidence.
 - Produces a NIST-aligned migration roadmap with tests and verification steps.
 - Explains findings in an AI assistant that cites the evidence for every answer.
+- Generates a ready-to-paste handoff prompt that tells a coding model how to implement the fixes.
 - Checks public SSH keys on GitHub and GitLab accounts using reusable code from Am I Quantum Ready.
 - Exports a technical assessment as Markdown or JSON.
 
@@ -54,7 +55,7 @@ The cryptographic key assessment code in `src/lib/keys.ts` is adapted from [mati
 
 ## Limitations
 
-A repository scan cannot see managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints. Those need separate verification, and Move On says so in every report. Findings are leads for a human reviewer, not a certification of safety or of compromise. Never paste private keys, passwords, or secrets into the tool.
+A repository scan cannot see managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints. The website check reads public DNS records and HTTP headers only; it cannot see the negotiated TLS key exchange. These need separate verification, and Move On says so in every report. Findings are leads for a human reviewer, not a certification of safety or of compromise. Never paste private keys, passwords, or secrets into the tool.
 
 ## Standards and further reading
 

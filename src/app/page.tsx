@@ -5,7 +5,7 @@ import { LIMITATIONS } from "@/lib/standards";
 const STEPS = [
   {
     title: "Discover",
-    text: "Connect a public repository, upload files, or describe infrastructure that lives outside your code.",
+    text: "Connect a public repository, check a website, upload files, or describe infrastructure that lives outside your code.",
   },
   {
     title: "Understand",

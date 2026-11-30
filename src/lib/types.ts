@@ -63,7 +63,7 @@ export interface ProjectSummary {
 export interface Project {
   id: string;
   name: string;
-  source: { kind: ScanInput["kind"]; ref: string };
+  source: { kind: ScanInput["kind"] | "website"; ref: string };
   stack: string[];
   createdAt: string;
   filesScanned: number;

@@ -7,8 +7,8 @@ import { buildRoadmap, type RoadmapStep } from "@/lib/roadmap";
 import type { Algorithm, Exposure, Finding, InventoryItem, Project, ScanFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Mode = "github" | "upload" | "manual";
-type ResultTab = "findings" | "roadmap" | "assistant";
+type Mode = "github" | "upload" | "manual" | "website";
+type ResultTab = "findings" | "roadmap" | "assistant" | "agent";
 type Filter = "all" | "high" | "moderate" | "info";
 
 const SCAN_STEPS: AgentStep[] = [
@@ -264,6 +264,7 @@ function AssistantPanel({ project }: { project: Project }) {
 export default function ScanWorkspace() {
   const [mode, setMode] = useState<Mode>("github");
   const [repo, setRepo] = useState("");
+  const [domain, setDomain] = useState("");
   const [name, setName] = useState("");
   const [stack, setStack] = useState("");
   const [files, setFiles] = useState<ScanFile[]>([]);
@@ -280,6 +281,9 @@ export default function ScanWorkspace() {
   const [steps, setSteps] = useState<AgentStep[]>(SCAN_STEPS);
   const [project, setProject] = useState<Project | null>(null);
   const [resultTab, setResultTab] = useState<ResultTab>("findings");
+  const [agentPrompt, setAgentPrompt] = useState("");
+  const [agentMode, setAgentMode] = useState<"offline" | "live" | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   function progress(done: boolean) {
@@ -306,7 +310,9 @@ export default function ScanWorkspace() {
     try {
       const payload = mode === "github"
         ? { mode, repo, name: name || repo }
-        : { mode, name: name || "Manual assessment", files, inventory, stack: stack.split(",").map((s) => s.trim()).filter(Boolean) };
+        : mode === "website"
+          ? { mode, domain, name: name || domain }
+          : { mode, name: name || "Manual assessment", files, inventory, stack: stack.split(",").map((s) => s.trim()).filter(Boolean) };
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -333,6 +339,27 @@ export default function ScanWorkspace() {
     e.target.value = "";
   }
 
+  async function loadAgentPrompt(current: Project) {
+    if (agentPrompt || agentBusy) return;
+    setAgentBusy(true);
+    try {
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "agent-prompt", question: "Generate the handoff prompt", project: current }),
+      });
+      const data = (await res.json()) as { answer?: string; mode?: "offline" | "live"; error?: string };
+      if (!res.ok || !data.answer) throw new Error(data.error || "The prompt could not be generated.");
+      setAgentPrompt(data.answer);
+      setAgentMode(data.mode ?? "offline");
+    } catch {
+      setAgentPrompt("The handoff prompt could not be generated. Try again.");
+      setAgentMode(null);
+    } finally {
+      setAgentBusy(false);
+    }
+  }
+
   function download(format: "md" | "json") {
     if (!project) return;
     const content = format === "md" ? toMarkdown(project) : JSON.stringify(project, null, 2);
@@ -356,6 +383,7 @@ export default function ScanWorkspace() {
         <div className="flex flex-wrap gap-6 border-b border-[#e5e5e7]">
           {([
             ["github", "GitHub repository"],
+            ["website", "Website"],
             ["upload", "Upload files"],
             ["manual", "Manual inventory"],
           ] as [Mode, string][]).map(([value, label]) => (
@@ -382,6 +410,11 @@ export default function ScanWorkspace() {
             <label className="block text-sm">
               <span className="mb-1 block text-[#6b7280]">Public repository</span>
               <input className="input mono" onChange={(e) => setRepo(e.target.value)} placeholder="owner/repo" value={repo} />
+            </label>
+          ) : mode === "website" ? (
+            <label className="block text-sm">
+              <span className="mb-1 block text-[#6b7280]">Domain</span>
+              <input className="input mono" onChange={(e) => setDomain(e.target.value)} placeholder="example.com" value={domain} />
             </label>
           ) : (
             <label className="block text-sm">
@@ -463,7 +496,7 @@ export default function ScanWorkspace() {
         )}
 
         <div className="mt-5 flex items-center gap-3">
-          <button className="btn btn-primary" disabled={busy || (mode === "github" && !repo.trim())} type="submit">
+          <button className="btn btn-primary" disabled={busy || (mode === "github" && !repo.trim()) || (mode === "website" && !domain.trim())} type="submit">
             {busy ? "Scanning" : "Run readiness scan"}
           </button>
           <span className="text-xs text-[#9ca3af]">Never paste private keys or secrets.</span>
@@ -491,25 +524,54 @@ export default function ScanWorkspace() {
           <div className="mt-6"><SummaryCards project={project} /></div>
 
           <div className="mt-8 flex gap-6 border-b border-[#e5e5e7]">
-            {(["findings", "roadmap", "assistant"] as ResultTab[]).map((value) => (
+            {(["findings", "roadmap", "assistant", "agent"] as ResultTab[]).map((value) => (
               <button
                 className={cn(
                   "-mb-px border-b-2 pb-2 text-sm capitalize",
                   resultTab === value ? "border-[#18181b] text-[#18181b]" : "border-transparent text-[#6b7280]",
                 )}
                 key={value}
-                onClick={() => setResultTab(value)}
+                onClick={() => {
+                  setResultTab(value);
+                  if (value === "agent") void loadAgentPrompt(project);
+                }}
                 type="button"
               >
-                {value}
+                {value === "agent" ? "agent prompt" : value}
               </button>
             ))}
           </div>
 
-          <div className="mt-4">
+          <div className="mt-6">
             {resultTab === "findings" && <FindingsList findings={project.findings} />}
             {resultTab === "roadmap" && <RoadmapList steps={buildRoadmap(project)} />}
             {resultTab === "assistant" && <AssistantPanel project={project} />}
+            {resultTab === "agent" && (
+              <div>
+                <p className="text-sm leading-6 text-[#6b7280]">
+                  A ready-to-paste prompt for a coding agent. It tells the model to implement the migration, keep suspected dependencies unverified, use ML-DSA for signatures and ML-KEM for key establishment, add tests, and require human review.
+                </p>
+                {agentBusy && <AILoadingState className="mt-5 justify-start" steps={[
+                  { id: "collect", label: "Reading findings", status: "running" },
+                  { id: "write", label: "Writing the handoff prompt", status: "pending" },
+                ]} />}
+                {agentPrompt && (
+                  <>
+                    <pre className="mono mt-5 max-h-96 overflow-auto whitespace-pre-wrap rounded border border-[#e5e5e7] bg-[#fafafa] p-4 text-xs leading-5">{agentPrompt}</pre>
+                    <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+                      <button
+                        className="underline decoration-[#d4d4d8]"
+                        onClick={() => navigator.clipboard.writeText(agentPrompt)}
+                        type="button"
+                      >
+                        Copy prompt
+                      </button>
+                      <span className="text-xs text-[#9ca3af]">{agentMode === "live" ? "written by the live model" : "generated locally from the findings"}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <details className="mt-6 card-soft p-4 text-sm text-[#6b7280]">
