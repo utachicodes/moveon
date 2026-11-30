@@ -1,4 +1,12 @@
-export type Severity = "high" | "moderate" | "info";
+export type Severity = "high" | "moderate" | "info" | "positive";
+export type Sensitivity = "public" | "internal" | "confidential";
+export type Retention = "short" | "long" | "permanent";
+
+export interface ScanContext {
+  sensitivity: Sensitivity;
+  retention: Retention;
+  publicFacing: boolean;
+}
 export type Confidence = "high" | "medium" | "low";
 export type Usage = "confirmed" | "suspected" | "unknown";
 export type Exposure = "internet" | "internal" | "local" | "unknown";
@@ -46,14 +54,15 @@ export interface ScanFile {
 }
 
 export type ScanInput =
-  | { kind: "upload" | "manual"; name: string; files: ScanFile[]; inventory: InventoryItem[]; stack: string[] }
-  | { kind: "github"; name: string; repo: string; files: ScanFile[]; inventory: InventoryItem[]; stack: string[]; limits: string[] };
+  | { kind: "upload" | "manual"; name: string; files: ScanFile[]; inventory: InventoryItem[]; stack: string[]; context: ScanContext }
+  | { kind: "github"; name: string; repo: string; files: ScanFile[]; inventory: InventoryItem[]; stack: string[]; limits: string[]; context: ScanContext };
 
 export interface ProjectSummary {
   total: number;
   high: number;
   moderate: number;
   info: number;
+  positive: number;
   confirmed: number;
   suspected: number;
   internetFacing: number;
@@ -70,4 +79,5 @@ export interface Project {
   findings: Finding[];
   summary: ProjectSummary;
   limits: string[];
+  context: ScanContext;
 }

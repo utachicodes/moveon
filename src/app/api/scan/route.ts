@@ -4,7 +4,8 @@ import { scanGitHubRepository, ScanError } from "@/lib/github";
 import { buildProject, summarize } from "@/lib/scanner";
 import { checkSbom } from "@/lib/sbom";
 import { assessSshServer, inspectSshServer } from "@/lib/ssh-server";
-import type { Algorithm, Exposure, InventoryItem, ScanFile, ScanInput } from "@/lib/types";
+import { DEFAULT_CONTEXT } from "@/lib/score";
+import type { Algorithm, Exposure, InventoryItem, ScanContext, ScanFile, ScanInput } from "@/lib/types";
 import { checkWebsite } from "@/lib/website";
 
 export const runtime = "nodejs";
@@ -14,6 +15,18 @@ const MAX_FILE_BYTES = 180_000;
 const MAX_TOTAL = 2_000_000;
 const EXPOSURES: Exposure[] = ["internet", "internal", "local", "unknown"];
 const ALGORITHMS: Algorithm[] = ["RSA", "ECDSA", "ECDH", "Ed25519", "DSA", "TLS", "JWT", "Unknown"];
+const SENSITIVITIES: ScanContext["sensitivity"][] = ["public", "internal", "confidential"];
+const RETENTIONS: ScanContext["retention"][] = ["short", "long", "permanent"];
+
+function contextOf(value: unknown): ScanContext {
+  if (!value || typeof value !== "object") return DEFAULT_CONTEXT;
+  const raw = value as Partial<ScanContext>;
+  return {
+    sensitivity: SENSITIVITIES.includes(raw.sensitivity as ScanContext["sensitivity"]) ? raw.sensitivity! : DEFAULT_CONTEXT.sensitivity,
+    retention: RETENTIONS.includes(raw.retention as ScanContext["retention"]) ? raw.retention! : DEFAULT_CONTEXT.retention,
+    publicFacing: typeof raw.publicFacing === "boolean" ? raw.publicFacing : DEFAULT_CONTEXT.publicFacing,
+  };
+}
 
 function bad(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -35,6 +48,7 @@ async function buildHandshakeProject(host: string, label: string) {
       "This reads the public handshake only. No login is attempted and no keys are exchanged.",
       "The server may offer different algorithms to different clients depending on the connecting address.",
     ],
+    context: DEFAULT_CONTEXT,
   };
 }
 
@@ -57,6 +71,7 @@ export async function POST(request: Request) {
       const project = mode === "website"
         ? await checkWebsite(domain, name)
         : await buildHandshakeProject(domain, name);
+      project.context = contextOf(body.context);
       return NextResponse.json({ project });
     } catch (error) {
       return bad(error instanceof Error ? error.message : "The check could not be completed.");
@@ -68,6 +83,7 @@ export async function POST(request: Request) {
     if (!text) return bad("Paste an SBOM or choose a JSON file.");
     try {
       const project = await checkSbom(text, name);
+      project.context = contextOf(body.context);
       return NextResponse.json({ project });
     } catch (error) {
       return bad(error instanceof Error ? error.message : "The SBOM could not be read.");
@@ -87,6 +103,7 @@ export async function POST(request: Request) {
         inventory: [],
         stack: scanned.stack,
         limits: scanned.limits,
+        context: contextOf(body.context),
       };
     } catch (error) {
       if (error instanceof ScanError) return bad(error.message, error.kind === "not-found" ? 404 : 400);
@@ -124,7 +141,7 @@ export async function POST(request: Request) {
     const stack = Array.isArray(body.stack)
       ? body.stack.filter((s): s is string => typeof s === "string").slice(0, 10)
       : [];
-    input = { kind: mode, name, files, inventory, stack };
+    input = { kind: mode, name, files, inventory, stack, context: contextOf(body.context) };
   } else {
     return bad("Choose a repository, file upload, or manual inventory.");
   }

@@ -420,6 +420,6 @@ export function assessTls(facts: TlsFacts): Finding[] {
     "medium",
   ));
 
-  const order: Record<Severity, number> = { high: 0, moderate: 1, info: 2 };
+  const order: Record<Severity, number> = { high: 0, moderate: 1, info: 2, positive: 3 };
   return findings.sort((a, b) => order[a.severity] - order[b.severity]);
 }

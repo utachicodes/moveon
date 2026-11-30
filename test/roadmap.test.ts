@@ -13,6 +13,7 @@ const input: ScanInput = {
   ],
   inventory: [],
   stack: ["TypeScript"],
+  context: { sensitivity: "internal", retention: "long", publicFacing: true },
 };
 
 describe("roadmap and export", () => {

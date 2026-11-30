@@ -4,14 +4,16 @@ import { useState } from "react";
 import AILoadingState, { type AgentStep } from "@/components/ai-loading-state";
 import CopyButton from "@/components/copy-button";
 import { useProgressSteps } from "@/components/use-progress-steps";
+import { compareProjects, parseProject, type Comparison } from "@/lib/compare";
 import { toMarkdown } from "@/lib/export";
+import { DEFAULT_CONTEXT, readinessScore } from "@/lib/score";
 import { buildRoadmap, type RoadmapStep } from "@/lib/roadmap";
-import type { Algorithm, Exposure, Finding, InventoryItem, Project, ScanFile } from "@/lib/types";
+import type { Algorithm, Exposure, Finding, InventoryItem, Project, Retention, ScanContext, ScanFile, Sensitivity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Mode = "github" | "website" | "ssh" | "sbom" | "upload" | "manual";
-type ResultTab = "findings" | "roadmap";
-type Filter = "all" | "high" | "moderate" | "info";
+type ResultTab = "findings" | "roadmap" | "compare";
+type Filter = "all" | "high" | "moderate" | "info" | "positive";
 
 const SCAN_STEPS: AgentStep[] = [
   { id: "collect", label: "Collecting source and configuration", status: "pending", detail: ["reading public files", "skipping generated code"] },
@@ -19,6 +21,9 @@ const SCAN_STEPS: AgentStep[] = [
   { id: "assess", label: "Assessing risk and confidence", status: "pending", detail: ["separating confirmed from suspected", "checking exposure"] },
   { id: "roadmap", label: "Writing the migration roadmap", status: "pending", detail: ["mapping NIST replacements", "adding verification tests"] },
 ];
+
+const SENSITIVITIES: Sensitivity[] = ["public", "internal", "confidential"];
+const RETENTIONS: Retention[] = ["short", "long", "permanent"];
 
 const EXPOSURES: Exposure[] = ["internet", "internal", "local", "unknown"];
 const ALGORITHMS: Algorithm[] = ["RSA", "ECDSA", "ECDH", "Ed25519", "DSA", "TLS", "JWT", "Unknown"];
@@ -56,21 +61,32 @@ function Markdown({ text }: { text: string }) {
 }
 
 function SummaryCards({ project }: { project: Project }) {
+  const score = readinessScore(project);
   const items = [
+    { label: "Priority score", value: `${score.score}`, note: score.label },
     { label: "Findings", value: project.summary.total, note: `${project.filesScanned} files scanned` },
     { label: "High", value: project.summary.high, note: "fix first" },
-    { label: "Moderate", value: project.summary.moderate, note: "planned" },
-    { label: "Confirmed", value: project.summary.confirmed, note: `${project.summary.suspected} suspected` },
+    { label: "Moderate", value: project.summary.moderate, note: `${project.summary.positive} adopted` },
   ];
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[#e5e5e7] bg-[#e5e5e7] sm:grid-cols-4">
-      {items.map((item) => (
-        <div className="bg-white p-4" key={item.label}>
-          <p className="text-xs text-[#6b7280]">{item.label}</p>
-          <p className="mt-1 text-2xl font-medium">{item.value}</p>
-          <p className="mt-1 text-xs text-[#9ca3af]">{item.note}</p>
-        </div>
-      ))}
+    <div>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[#e5e5e7] bg-[#e5e5e7] sm:grid-cols-4">
+        {items.map((item) => (
+          <div className="bg-white p-4" key={item.label}>
+            <p className="text-xs text-[#6b7280]">{item.label}</p>
+            <p className="mt-1 text-2xl font-medium">{item.value}</p>
+            <p className="mt-1 text-xs text-[#9ca3af]">{item.note}</p>
+          </div>
+        ))}
+      </div>
+      <details className="mt-3 text-xs text-[#6b7280]">
+        <summary className="cursor-pointer">How the score is calculated</summary>
+        <ul className="mt-2 space-y-1">
+          {score.inputs.map((line, i) => <li key={i}>- {line}</li>)}
+          <li>- Formula: {score.formula}</li>
+          <li>- This is a prioritization aid, not a certification.</li>
+        </ul>
+      </details>
     </div>
   );
 }
@@ -83,11 +99,12 @@ function FindingsList({ findings }: { findings: Finding[] }) {
     high: "text-[#b91c1c]",
     moderate: "text-[#b45309]",
     info: "text-[#1d4ed8]",
+    positive: "text-[#047857]",
   };
   return (
     <div>
       <div className="flex gap-5 border-b border-[#e5e5e7]">
-        {(["all", "high", "moderate", "info"] as Filter[]).map((value) => (
+        {(["all", "high", "moderate", "info", "positive"] as Filter[]).map((value) => (
           <button
             className={cn(
               "-mb-px border-b-2 pb-2 text-sm",
@@ -186,12 +203,74 @@ function RoadmapList({ steps }: { steps: RoadmapStep[] }) {
   );
 }
 
+function ComparePanel({ project }: { project: Project }) {
+  const [text, setText] = useState("");
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [error, setError] = useState("");
+
+  function compare() {
+    setError("");
+    setComparison(null);
+    try {
+      const previous = parseProject(text);
+      setComparison(compareProjects(previous, project));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The comparison could not be made.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm leading-6 text-[#6b7280]">
+        Paste an earlier exported assessment JSON. Nothing is stored. Findings are matched by rule and title so you can see what changed between runs.
+      </p>
+      <textarea
+        className="input mono h-32 resize-y"
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Paste a previous assessment JSON here"
+        value={text}
+      />
+      <button className="btn btn-primary" disabled={!text.trim()} onClick={compare} type="button">Compare</button>
+      {error && <p className="border-l-2 border-[#dc2626] pl-3 text-sm text-[#b91c1c]">{error}</p>}
+      {comparison && (
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <span>Added: <strong>{comparison.added.length}</strong></span>
+            <span>Fixed: <strong>{comparison.fixed.length}</strong></span>
+            <span>Changed: <strong>{comparison.changed.length}</strong></span>
+            <span>Unchanged: <strong>{comparison.unchanged}</strong></span>
+          </div>
+          <div>
+            <p className="text-xs text-[#9ca3af]">Fixed since the previous assessment</p>
+            <ul className="mt-2 space-y-1">
+              {comparison.fixed.length ? comparison.fixed.map((f) => <li key={f.id}>- {f.title}</li>) : <li className="text-[#6b7280]">None</li>}
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs text-[#9ca3af]">New findings</p>
+            <ul className="mt-2 space-y-1">
+              {comparison.added.length ? comparison.added.map((f) => <li key={f.id}>- {f.title} ({f.severity})</li>) : <li className="text-[#6b7280]">None</li>}
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs text-[#9ca3af]">Changed findings</p>
+            <ul className="mt-2 space-y-1">
+              {comparison.changed.length ? comparison.changed.map((c, i) => <li key={i}>- {c.after.title}: {c.fields.join(", ")}</li>) : <li className="text-[#6b7280]">None</li>}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ScanWorkspace() {
   const [mode, setMode] = useState<Mode>("github");
   const [repo, setRepo] = useState("");
   const [domain, setDomain] = useState("");
   const [sbom, setSbom] = useState("");
   const [name, setName] = useState("");
+  const [context, setContext] = useState<ScanContext>(DEFAULT_CONTEXT);
   const [stack, setStack] = useState("");
   const [files, setFiles] = useState<ScanFile[]>([]);
   const [pasteName, setPasteName] = useState("");
@@ -223,6 +302,7 @@ export default function ScanWorkspace() {
           : mode === "sbom"
             ? { mode, sbom, name: name || "SBOM assessment" }
             : { mode, name: name || "Manual assessment", files, inventory, stack: stack.split(",").map((s) => s.trim()).filter(Boolean) };
+      Object.assign(payload, { context });
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -400,6 +480,32 @@ export default function ScanWorkspace() {
           </div>
         )}
 
+        <div className="mt-6 border-t border-[#e5e5e7] pt-5">
+          <p className="text-sm font-medium">Context for this assessment</p>
+          <p className="mt-1 text-xs text-[#6b7280]">Used only to weight the priority score. Nothing is stored.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <label className="block text-xs text-[#6b7280]">
+              <span className="mb-1 block">Data sensitivity</span>
+              <select className="input" onChange={(e) => setContext({ ...context, sensitivity: e.target.value as Sensitivity })} value={context.sensitivity}>
+                {SENSITIVITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-[#6b7280]">
+              <span className="mb-1 block">How long it must stay secret</span>
+              <select className="input" onChange={(e) => setContext({ ...context, retention: e.target.value as Retention })} value={context.retention}>
+                {RETENTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-[#6b7280]">
+              <span className="mb-1 block">Public facing</span>
+              <select className="input" onChange={(e) => setContext({ ...context, publicFacing: e.target.value === "yes" })} value={context.publicFacing ? "yes" : "no"}>
+                <option value="yes">yes</option>
+                <option value="no">no</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
         <div className="mt-5 flex items-center gap-3">
           <button className="btn btn-primary" disabled={busy || (mode === "github" && !repo.trim()) || ((mode === "website" || mode === "ssh") && !domain.trim()) || (mode === "sbom" && !sbom.trim())} type="submit">
             {busy ? "Scanning" : "Run readiness scan"}
@@ -431,7 +537,7 @@ export default function ScanWorkspace() {
           <div className="mt-6"><SummaryCards project={project} /></div>
 
           <div className="mt-8 flex gap-6 border-b border-[#e5e5e7]">
-            {(["findings", "roadmap"] as ResultTab[]).map((value) => (
+            {(["findings", "roadmap", "compare"] as ResultTab[]).map((value) => (
               <button
                 className={cn(
                   "-mb-px border-b-2 pb-2 text-sm capitalize",
@@ -449,6 +555,7 @@ export default function ScanWorkspace() {
           <div className="mt-6">
             {resultTab === "findings" && <FindingsList findings={project.findings} />}
             {resultTab === "roadmap" && <RoadmapList steps={buildRoadmap(project)} />}
+            {resultTab === "compare" && <ComparePanel project={project} />}
           </div>
 
           <details className="mt-6 card-soft p-4 text-sm text-[#6b7280]">

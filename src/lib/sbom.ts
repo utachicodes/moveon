@@ -4,10 +4,11 @@
 
 import { REPLACEMENTS } from "./standards";
 import { summarize } from "./scanner";
+import { DEFAULT_CONTEXT } from "./score";
 import { randomUUID } from "node:crypto";
 import type { Algorithm, Finding, Project, Severity } from "./types";
 
-const ORDER: Record<Severity, number> = { high: 0, moderate: 1, info: 2 };
+const ORDER: Record<Severity, number> = { high: 0, moderate: 1, info: 2, positive: 3 };
 
 const CRYPTO: { pattern: RegExp; algorithm: Algorithm; label: string }[] = [
   { pattern: /^(?:jsonwebtoken|jose|pyjwt|authlib)$/i, algorithm: "JWT", label: "JWT library" },
@@ -188,5 +189,6 @@ export async function checkSbom(text: string, label?: string): Promise<Project> 
     findings,
     summary: summarize(findings),
     limits,
+    context: DEFAULT_CONTEXT,
   };
 }

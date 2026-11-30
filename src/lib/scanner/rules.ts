@@ -34,6 +34,34 @@ const nist = (algorithm: Algorithm) => REPLACEMENTS[algorithm].references;
 
 export const SOURCE_RULES: SourceRule[] = [
   {
+    id: "pq-mlkem-usage",
+    title: "Post-quantum key establishment in use",
+    algorithm: "ECDH",
+    category: "source",
+    severity: "positive",
+    usage: "confirmed",
+    confidence: "medium",
+    complexity: "low",
+    pattern: /\bML-KEM\b|\bMLKEM\b|mlkem768|mlkem1024|X25519MLKEM768|kyber(?:768|1024)?\b/i,
+    detail: "This source names ML-KEM, the FIPS 203 key establishment algorithm, or a hybrid key exchange built on it. This is a positive observation. It does not make the application quantum-safe, and the implementation should still be reviewed against a verified library.",
+    recommendation: "Keep the implementation behind one interface and confirm that both peers negotiate the hybrid group in production.",
+    tags: ["post-quantum", "adopted"],
+  },
+  {
+    id: "pq-mldsa-usage",
+    title: "Post-quantum signature in use",
+    algorithm: "ECDSA",
+    category: "source",
+    severity: "positive",
+    usage: "confirmed",
+    confidence: "medium",
+    complexity: "low",
+    pattern: /\bML-DSA\b|\bMLDSA\b|mldsa(?:44|65|87)|dilithium(?:2|3|5)?\b/i,
+    detail: "This source names ML-DSA, the FIPS 204 signature algorithm, or its earlier Dilithium name. This is a positive observation. It does not make the application quantum-safe by itself.",
+    recommendation: "Confirm the library is a verified implementation and that verification still accepts legacy signatures during the transition.",
+    tags: ["post-quantum", "adopted"],
+  },
+  {
     id: "private-key-material",
     title: "Possible private key material in source",
     algorithm: "Unknown",
@@ -206,6 +234,17 @@ export const SOURCE_RULES: SourceRule[] = [
 ];
 
 export const DEPENDENCY_RULES: DependencyRule[] = [
+  {
+    id: "dep-pq-library",
+    title: "Post-quantum crypto library declared",
+    algorithm: "Unknown",
+    packages: ["liboqs", "oqs-provider", "pqcrypto", "@noble/post-quantum", "mlkem", "mldsa"],
+    severity: "positive",
+    complexity: "low",
+    detail: "A post-quantum crypto library is declared. This is a positive signal, not proof that a post-quantum algorithm runs. Confirm the call sites and the implementation's provenance.",
+    recommendation: "Verify the implementation against the final FIPS standards and keep the algorithm choice configurable.",
+    tags: ["post-quantum", "dependency"],
+  },
   {
     id: "dep-jwt",
     title: "JWT library that can sign with RSA or ECDSA",

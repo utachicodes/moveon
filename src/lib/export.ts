@@ -1,4 +1,5 @@
 import { buildRoadmap } from "./roadmap";
+import { readinessScore } from "./score";
 import type { Finding, Project } from "./types";
 
 const label = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
@@ -35,6 +36,7 @@ function findingBlock(f: Finding): string {
 
 export function toMarkdown(project: Project): string {
   const roadmap = buildRoadmap(project);
+  const score = readinessScore(project);
   const bySeverity = (s: Finding["severity"]) => project.findings.filter((f) => f.severity === s).length;
   return [
     `# Technical assessment: ${project.name}`,
@@ -45,7 +47,11 @@ export function toMarkdown(project: Project): string {
     "",
     "## Executive summary",
     "",
-    `Move On found ${project.summary.total} cryptographic ${project.summary.total === 1 ? "dependency" : "dependencies"}: ${bySeverity("high")} high severity, ${bySeverity("moderate")} moderate, and ${bySeverity("info")} informational. ${project.summary.confirmed} findings are confirmed in source or configuration, and ${project.summary.suspected} are suspected dependencies that need human verification. ${project.summary.internetFacing} findings are on paths that look internet facing.`,
+    `Move On found ${project.summary.total} cryptographic ${project.summary.total === 1 ? "dependency" : "dependencies"}: ${bySeverity("high")} high severity, ${bySeverity("moderate")} moderate, ${bySeverity("info")} informational, and ${bySeverity("positive")} positive post-quantum observations. ${project.summary.confirmed} findings are confirmed in source or configuration, and ${project.summary.suspected} are suspected dependencies that need human verification. ${project.summary.internetFacing} findings are on paths that look internet facing.`,
+    "",
+    `Readiness score: ${score.score}/100 (${score.label}).`,
+    ...score.inputs.map((line) => `- ${line}`),
+    `Formula: ${score.formula}. The score is a prioritization aid, not a certification.`,
     "",
     "Nothing in this report means a system is broken today. Quantum-vulnerable means a sufficiently large future quantum computer could break the scheme. No system is declared quantum-safe by this tool.",
     "",

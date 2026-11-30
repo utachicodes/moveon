@@ -159,7 +159,7 @@ export function detectFindings(files: ScanInput["files"], inventory: ScanInput["
     );
   }
 
-  const order: Record<Severity, number> = { high: 0, moderate: 1, info: 2 };
+  const order: Record<Severity, number> = { high: 0, moderate: 1, info: 2, positive: 3 };
   return Array.from(bases.values())
     .map((base) => toFinding(base, evidence.get(base.ruleId) ?? []))
     .sort((a, b) => order[a.severity] - order[b.severity] || a.title.localeCompare(b.title));
@@ -175,6 +175,7 @@ export function summarize(findings: Finding[]): ProjectSummary {
     high,
     moderate,
     info: count("info"),
+    positive: count("positive"),
     confirmed: findings.filter((f) => f.usage === "confirmed").length,
     suspected: findings.filter((f) => f.usage === "suspected").length,
     internetFacing: findings.filter((f) => f.exposure === "internet").length,
@@ -195,5 +196,6 @@ export function buildProject(input: ScanInput, id: string): Project {
     findings,
     summary: summarize(findings),
     limits: [...new Set([...repoLimits, ...LIMITATIONS])],
+    context: input.context,
   };
 }
