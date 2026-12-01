@@ -57,12 +57,17 @@ export function buildRoadmap(project: Project): RoadmapStep[] {
         "Record client and partner interoperability requirements. Some clients will verify only legacy algorithms for years.",
         "Confirm the suspected dependencies by tracing actual call sites before assigning implementation work.",
         "Choose the NIST replacement for each confirmed use: ML-DSA for signatures, ML-KEM for key establishment.",
+        "Follow CIRG's advice to keep a hybrid path and a way to replace a scheme quickly if the need arises.",
       ],
       verification: [
         "A new algorithm can be selected in one place and exercised by an automated test.",
         "Documented interoperability constraints cover every external client.",
       ],
-      references: ["https://www.nist.gov/pqc", "https://pages.nist.gov/nccoe-migration-post-quantum-cryptography/"],
+      references: [
+        "https://www.nist.gov/pqc",
+        "https://pages.nist.gov/nccoe-migration-post-quantum-cryptography/",
+        "https://cirg.org/statements/1/",
+      ],
     });
   }
 
@@ -94,16 +99,17 @@ export function buildRoadmap(project: Project): RoadmapStep[] {
     phase: "4. Keep the inventory current",
     priority: "ongoing",
     title: "Track verified cryptanalysis and re-scan",
-    why: "A one-time scan becomes stale as dependencies and configuration change.",
+    why: "A one-time scan becomes stale as dependencies and configuration change, and verified cryptanalysis can change the guidance.",
     findingIds: [],
     actions: [
       "Re-scan after dependency upgrades, TLS changes, and new services.",
       "Add external endpoints, managed cloud services, and SaaS dependencies to the inventory manually.",
-      "Follow verified incident information from the Cryptography Incident Review Group.",
+      "Follow verified incident information from the Cryptography Incident Review Group, including its November 2026 statement on lattice cryptography.",
+      "Use the highest security level each application supports, and keep a path to replace a scheme if the need arises.",
       "Have a cryptographer or security reviewer approve production changes.",
     ],
     verification: ["The inventory has a named owner and a review date."],
-    references: ["https://cirg.org/"],
+    references: ["https://cirg.org/", "https://cirg.org/statements/1/"],
   });
 
   return steps;

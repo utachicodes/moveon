@@ -78,6 +78,7 @@ A repository scan cannot see managed cloud services, proprietary SaaS, runtime c
 - [NIST Post-Quantum Cryptography](https://www.nist.gov/pqc)
 - [NIST Migration to PQC Guidance](https://pages.nist.gov/nccoe-migration-post-quantum-cryptography/)
 - [Cryptography Incident Review Group](https://cirg.org/)
+- [CIRG statement 1: Initial Assessment of Anthropic's Findings on Lattice Cryptography](https://cirg.org/statements/1/) (November 30, 2026) — finds the reported quantum attack on module lattices far from compromising current ML-KEM and ML-DSA parameters, and recommends continuing the transition, choosing the highest security level available, using hybrids, and keeping systems crypto agile.
 
 The page includes a dated, sourced support matrix in `src/lib/support.ts`. Update the `checked` date and source when a vendor fact changes, and remove claims that cannot be backed by a link.
 

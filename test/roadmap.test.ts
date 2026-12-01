@@ -29,7 +29,10 @@ describe("roadmap and export", () => {
     const ids = roadmap.map((s) => s.id);
     expect(ids).toContain("crypto-agility");
     expect(ids).toContain("track");
-    expect(roadmap.find((s) => s.id === "track")?.references).toContain("https://cirg.org/");
+    const track = roadmap.find((s) => s.id === "track");
+    expect(track?.references).toContain("https://cirg.org/");
+    expect(track?.references).toContain("https://cirg.org/statements/1/");
+    expect(roadmap.find((s) => s.id === "crypto-agility")?.references).toContain("https://cirg.org/statements/1/");
   });
 
   it("exports a full technical assessment", () => {

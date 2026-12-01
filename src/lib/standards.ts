@@ -51,5 +51,6 @@ export const LIMITATIONS = [
   "A repository scan cannot discover managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints.",
   "A dependency in a manifest does not prove the code path is used at runtime. Confirm each suspected finding with an owner.",
   "Quantum-vulnerable means a sufficiently large future quantum computer could break the scheme. It does not mean broken today.",
+  "A reported cryptanalytic advance is not proof that a standard is broken. Check dated primary sources, such as CIRG statements, before changing a migration plan.",
   "No account or project is declared quantum-safe by this tool. Human review is required before production changes.",
 ];

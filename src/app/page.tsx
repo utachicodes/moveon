@@ -34,6 +34,11 @@ const SOURCES = [
     text: "Verified information about cryptanalytic advances and incidents.",
     href: "https://cirg.org/",
   },
+  {
+    name: "CIRG statement 1: lattice cryptography",
+    text: "November 2026 assessment of Anthropic's lattice results and transition recommendations.",
+    href: "https://cirg.org/statements/1/",
+  },
 ];
 
 export default function Home() {
