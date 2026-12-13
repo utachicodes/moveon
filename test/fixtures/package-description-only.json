@@ -1,0 +1,9 @@
+{
+  "name": "crypto-words-only",
+  "version": "0.1.0",
+  "description": "Post-quantum cryptography readiness for teams using jsonwebtoken, node-forge and openssl in prose only",
+  "keywords": ["cryptography", "node-forge"],
+  "dependencies": {
+    "react": "^19.2.0"
+  }
+}

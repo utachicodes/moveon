@@ -1,0 +1,8 @@
+{
+  "name": "real-rsa-dependency",
+  "version": "0.1.0",
+  "description": "Mentions cryptography in prose; the real finding is the declared dependency below",
+  "dependencies": {
+    "node-forge": "^1.3.1"
+  }
+}

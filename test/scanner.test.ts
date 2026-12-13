@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { detectFindings, summarize } from "../src/lib/scanner";
 import type { ScanFile } from "../src/lib/types";
@@ -75,5 +77,42 @@ describe("deterministic scanner", () => {
 
   it("does not report findings for clean files", () => {
     expect(detectFindings([{ path: "src/config.ts", content: "export const port = 3000;" }], [])).toEqual([]);
+  });
+
+  it("does not flag crypto words in a package.json description (issue #7)", async () => {
+    const content = await readFile(path.join(process.cwd(), "test/fixtures/package-description-only.json"), "utf8");
+    const found = detectFindings([{ path: "package.json", content }], []);
+    expect(found.filter((f) => f.category === "dependency")).toEqual([]);
+    expect(found.map((f) => f.ruleId)).not.toContain("dep-rsa-lib");
+  });
+
+  it("still flags a declared crypto dependency (true-positive fixture)", async () => {
+    const content = await readFile(path.join(process.cwd(), "test/fixtures/package-rsa-true-positive.json"), "utf8");
+    const found = detectFindings([{ path: "package.json", content }], []);
+    const finding = found.find((f) => f.ruleId === "dep-rsa-lib");
+    expect(finding).toBeDefined();
+    expect(finding?.evidence[0]?.snippet).toContain("node-forge");
+    expect(finding?.evidence[0]?.snippet).not.toContain("Mentions cryptography");
+  });
+
+  it("requires identifier declarations in non-JSON manifests, not description prose", () => {
+    const proseOnly = detectFindings(
+      [
+        {
+          path: "pyproject.toml",
+          content: '[project]\nname = "x"\ndescription = "Tools for cryptography, node-forge and jsonwebtoken users"\ndependencies = ["requests>=2"]',
+        },
+      ],
+      [],
+    );
+    expect(proseOnly.filter((f) => f.category === "dependency")).toEqual([]);
+
+    const declared = detectFindings(
+      [{ path: "requirements.txt", content: "# cryptography mentioned in a comment\ncryptography>=44.0\n" }],
+      [],
+    );
+    const finding = declared.find((f) => f.ruleId === "dep-rsa-lib");
+    expect(finding).toBeDefined();
+    expect(finding?.evidence[0]?.line).toBe(2);
   });
 });
