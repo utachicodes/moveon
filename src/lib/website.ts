@@ -56,20 +56,36 @@ export function parseDnskey(data: string): Dnskey {
   const flags = Number(flagsText);
   const protocol = Number(protocolText);
   const algorithm = Number(algText);
-  if (!Number.isInteger(flags) || !Number.isInteger(algorithm) || !keyParts.length) throw new Error("Not a DNSKEY record");
-  const key = Uint8Array.from(atob(keyParts.join("")), (c) => c.charCodeAt(0));
+  // Flags are a 16-bit field and protocol/algorithm are single octets in the
+  // wire format; anything else cannot produce a valid RFC 4034 key tag.
+  if (
+    !Number.isInteger(flags) || flags < 0 || flags > 0xffff ||
+    !Number.isInteger(protocol) || protocol < 0 || protocol > 255 ||
+    !Number.isInteger(algorithm) || algorithm < 0 || algorithm > 255 ||
+    !keyParts.length
+  ) throw new Error("Not a DNSKEY record");
+  let key: Uint8Array;
+  try {
+    key = Uint8Array.from(atob(keyParts.join("")), (c) => c.charCodeAt(0));
+  } catch {
+    throw new Error("Not a DNSKEY record");
+  }
+  if (!key.length) throw new Error("Not a DNSKEY record");
 
   let bits: number | null = null;
   if (ALGORITHMS[algorithm]?.kind === "rsa") {
     let offset = 1;
     let expLen = key[0];
     if (expLen === 0) {
+      if (key.length < 3) throw new Error("Not a DNSKEY record");
       expLen = (key[1] << 8) | key[2];
       offset = 3;
     }
+    if (!expLen || offset + expLen > key.length) throw new Error("Not a DNSKEY record");
     let i = offset + expLen;
     while (i < key.length && key[i] === 0) i++;
-    bits = i < key.length ? (key.length - i - 1) * 8 + (32 - Math.clz32(key[i])) : 0;
+    if (i >= key.length) throw new Error("Not a DNSKEY record");
+    bits = (key.length - i - 1) * 8 + (32 - Math.clz32(key[i]));
   }
 
   const rdata = [flags >> 8, flags & 255, protocol, algorithm, ...key];
