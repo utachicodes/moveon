@@ -48,10 +48,21 @@ Copy `.env.example` to `.env.local` and set any of these:
 
 ## CLI and CI
 
-The same deterministic scanner runs without the website:
+The same deterministic scanner runs without the website. `npm run scan -- --help` (or `help`, or no arguments) prints the usage below and exits 0; there is no per-subcommand `--help`/`-h` (`-h` prints the usage and exits 1):
 
 ```bash
-npm run scan -- local . --json > report.json
+npm run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
+npm run scan -- website <domain> [--json] [--fail-on high|moderate|none]
+npm run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
+npm run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
+npm run scan -- compare <old.json> <new.json>
+npm run scan -- gate <report.json> --fail-on high|moderate|none
+```
+
+Examples:
+
+```bash
+npm run --silent scan -- local . --json > report.json
 npm run scan -- website example.com --fail-on high
 npm run scan -- ssh ssh.example.com
 npm run scan -- sbom bom.json
@@ -59,7 +70,9 @@ npm run scan -- compare old-report.json report.json
 npm run scan -- gate report.json --fail-on high
 ```
 
-`gate` exits non-zero when a finding meets the chosen threshold, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new high severity finding. No API key or account is needed for local scans.
+- `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `src/lib/`, `test/`, `scripts/`, and two source files (see Limitations).
+- `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `npm run --silent scan -- ...` — or `npx tsx scripts/scan-cli.ts ...`, as CI does — because without `--silent` npm prints a banner to stdout that corrupts `report.json`, and `gate`/`compare` then fail to parse it.
+- `--fail-on high|moderate|none` (default `none`) is supported by `local`, `website`, `ssh`, `sbom`, and `gate`. `gate` exits 1 when a finding is at or above the chosen threshold and 0 otherwise, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new finding at that severity; the scan commands apply the same gate after printing their report. Unknown commands, missing arguments, and unreadable or invalid JSON files also exit 1. No API key or account is needed for local scans.
 
 ## Architecture
 
@@ -73,7 +86,7 @@ The cryptographic key assessment code in `src/lib/keys/` is adapted from [matinz
 
 A repository scan cannot see managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints. The website TLS check opens a connection from this server, so a CDN or load balancer may present a different certificate than the origin. The TLS client does not expose the negotiated key exchange group, so post-quantum key exchange is reported as not observed rather than confirmed or denied. DNSKEY records for the whole zone are shown, and some may be published temporarily during a key rollover. Findings are leads for a human reviewer, not a certification of safety or of compromise. Never paste private keys, passwords, or secrets into the tool.
 
-The repository's own CI scan (`.github/workflows/crypto-scan.yml`) excludes `src/lib/` (which holds the detection rules themselves), `test/`, `scripts/`, `src/components/scan-workspace.tsx`, and `src/app/api/scan/route.ts`, to avoid flagging its own fixtures and engines — so the scanner's engine code is not self-scanned. That CI gate uses `--fail-on high`, so moderate findings currently pass. A false positive on this repo's own `package.json` is tracked in [issue #7](https://github.com/utachicodes/moveon/issues/7), which also covers tightening the gate to moderate.
+The repository's own CI scan (`.github/workflows/crypto-scan.yml`) excludes `src/lib/` (which holds the detection rules themselves), `test/`, `scripts/`, `src/components/scan-workspace.tsx`, and `src/app/api/scan/route.ts`, to avoid flagging its own fixtures and engines — so the scanner's engine code is not self-scanned. That CI gate uses `--fail-on moderate`, so high and moderate findings fail the scan.
 
 ## Standards and further reading
 
