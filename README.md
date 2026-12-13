@@ -13,7 +13,7 @@ Move On is a single-page developer tool for post-quantum cryptography readiness.
 ## What it does
 
 - Scans a public GitHub repository, checks a website, reads an SSH server handshake, parses an SBOM, or accepts uploaded source files and a pasted inventory.
-- Inspects a website in one pass: DNSSEC keys, a real TLS handshake (protocol, cipher, certificate chain, signature algorithm, key size, validity), and HTTP security headers.
+- Inspects a website in one pass: DNSSEC keys, a real TLS handshake (protocol, cipher, certificate, signature algorithm, key size/curve, validity, and whether the certificate names the host), and HTTP security headers.
 - Detects RSA, ECC, ECDH, ECDSA, Ed25519, DSA, JWT signing algorithms, TLS configuration, and crypto libraries.
 - Separates confirmed usage from suspected dependencies, reports positive post-quantum adoption, and never calls a finding "broken".
 - Scores findings by severity, exposure, migration complexity, and confidence.
@@ -73,6 +73,84 @@ npm run scan -- gate report.json --fail-on high
 - `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `src/lib/`, `test/`, `scripts/`, and two source files (see Limitations).
 - `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `npm run --silent scan -- ...` — or `npx tsx scripts/scan-cli.ts ...`, as CI does — because without `--silent` npm prints a banner to stdout that corrupts `report.json`, and `gate`/`compare` then fail to parse it.
 - `--fail-on high|moderate|none` (default `none`) is supported by `local`, `website`, `ssh`, `sbom`, and `gate`. `gate` exits 1 when a finding is at or above the chosen threshold and 0 otherwise, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new finding at that severity; the scan commands apply the same gate after printing their report. Unknown commands, missing arguments, and unreadable or invalid JSON files also exit 1. No API key or account is needed for local scans.
+
+## Findings
+
+Every engine emits findings with a stable rule ID (`ruleId`; for source/TLS/SSH findings this is also the finding `id`), a severity, and evidence. Severities below are read from the code, not assigned here: `high`, `moderate`, `info`, or `positive` (a positive post-quantum observation). Dynamic IDs are shown with their stable prefix/rule ID.
+
+### Repository (`src/lib/scanner/rules.ts`, `src/lib/scanner/index.ts`)
+
+| Rule ID | Severity | What it means |
+| --- | --- | --- |
+| `pq-mlkem-usage` | positive | Source names ML-KEM or a hybrid key exchange built on it. |
+| `pq-mldsa-usage` | positive | Source names ML-DSA (or Dilithium). |
+| `private-key-material` | high | A private-key marker appears in source; the key content is never shown. |
+| `weak-rsa-size` | high | RSA key size below 2048 bits (1024/1536) in code. |
+| `rsa-key-generation` | moderate | RSA key generation is present. |
+| `rsa-signature` | moderate | RSA-based signing (including PSS/PKCS#1 v1.5) is present. |
+| `jwt-rsa` | moderate | A JWT uses an RSA signing algorithm (RS/PS). |
+| `jwt-ecdsa` | moderate | A JWT uses an ECDSA signing algorithm (ES). |
+| `ecdsa-usage` | moderate | ECDSA/ECDH or named elliptic curves (secp256k1, P-256/384/521) are present. |
+| `ed25519-usage` | moderate | Ed25519 signatures or X25519 key exchange are present. |
+| `dsa-usage` | high | DSA is used (`DSA`, `ssh-dss`, `ssh-dsa`). |
+| `tls-legacy` | high | Legacy TLS (1.0/1.1, SSLv2/v3) is configured. |
+| `tls-no-pq` | info | TLS 1.2 is configured, with no post-quantum key exchange shown in the configuration. |
+| `ssh-host-key` | high | SSH configuration allows a legacy `ssh-rsa`/`ssh-dss` host key. |
+| `dep-pq-library` | positive | A post-quantum crypto library is declared in a manifest. |
+| `dep-jwt` | moderate | A JWT library is declared in a manifest (use is not proven). |
+| `dep-rsa-lib` | moderate | A general-purpose library with RSA support is declared (use is not proven). |
+| `dep-ecc-lib` | moderate | An elliptic-curve library is declared (use is not proven). |
+| `dep-tls` | moderate | A TLS/OpenSSL component is declared (runtime configuration is not proven). |
+| `inventory-<slug>` | moderate (`info` if the algorithm is `Unknown`) | A self-reported inventory item, slugged from its name. |
+
+### Website (`src/lib/website.ts`, `src/lib/tls.ts`)
+
+The website check combines DNSSEC findings with TLS findings from a live handshake.
+
+| Rule ID | Severity | What it means |
+| --- | --- | --- |
+| `dnssec-failing` | info | Google Public DNS could not validate the domain's DNSSEC chain. |
+| `dnssec-off` | info | No DNSSEC is enabled (no DNSKEY records for the zone). |
+| `dnskey-<algorithm>` (finding `id` is `dnskey-<keyTag>`) | high / moderate / info | One finding per DNSSEC key: high if IANA says the algorithm must not sign or an RSA key is below 2048 bits, info for an unrecognised or post-quantum algorithm, otherwise moderate. |
+| `tls-unreachable` | info | The TLS handshake could not be completed, so nothing about the cryptography can be concluded. |
+| `tls-legacy-protocol` | high | TLS 1.0/1.1 or SSL was negotiated. |
+| `tls-1-2` | info | TLS 1.2 was negotiated (classic key exchange gives no post-quantum confidentiality). |
+| `tls-weak-cipher` | high | A weak cipher suite (RC4, 3DES/DES, NULL, EXPORT, MD5, anon, PSK) was negotiated. |
+| `cert-weak-signature` | high | The certificate is signed with MD5 or SHA-1 (including the raw OID forms). |
+| `cert-short-rsa` | high | The certificate RSA key is below 2048 bits. |
+| `cert-rsa` | moderate | The certificate uses an RSA key of at least 2048 bits (quantum-vulnerable, not broken today). |
+| `cert-weak-ec-curve` | high | The certificate ECDSA curve is below 224 bits. |
+| `cert-ecdsa` | moderate | The certificate uses an elliptic-curve key (not the weak-curve case above). |
+| `cert-ed25519` | moderate | The certificate subject key is Ed25519 or Ed448 (read from the SPKI OID, not the issuer's signature algorithm). |
+| `cert-expired` | high | The certificate has expired. |
+| `cert-not-yet-valid` | high | The certificate is not valid yet. |
+| `cert-expiring` | info | The certificate expires within 30 days. |
+| `cert-name-mismatch` | high | The certificate does not name this host: the DNS/IP SAN must cover the host (a matching CN does not rescue a mismatching SAN), with the CN as fallback when there is no DNS/IP SAN; `*.suffix` covers exactly one label. |
+| `cert-untrusted` | high | A strict TLS connection failed verification (self-signed, missing intermediate, or name mismatch are all possible). |
+| `cert-inventory` | info | Certificate details (subject, issuer, SHA-256 fingerprint) recorded for inventory; not a risk by itself. |
+| `hsts-missing` | info | No `Strict-Transport-Security` header was observed. |
+| `tls-kex-unobserved` | info | Post-quantum key exchange was not observed; this TLS client does not expose the negotiated key-exchange group, so this is a limit of the check, not a vulnerability finding. |
+
+### SSH server (`src/lib/ssh-server.ts`)
+
+| Rule ID | Severity | What it means |
+| --- | --- | --- |
+| `ssh-unreachable` | info | The SSH server could not be reached, so nothing about its cryptography can be concluded. |
+| `ssh-pq-kex` | positive | A post-quantum key exchange (ML-KEM, sntrup761, Kyber, or similar) is offered. |
+| `ssh-no-pq-kex` | moderate | Only classical key exchange is offered. |
+| `ssh-legacy-host-key` | high | A legacy `ssh-dss` or plain `ssh-rsa` host key is offered. |
+| `ssh-classical-host-key` | moderate | Classical (ECDSA, Ed25519, RSA-SHA2) host keys are offered. |
+| `ssh-weak-cipher` | moderate | A deprecated cipher (CBC modes including AES-CBC, 3DES, RC4/`arcfour`, Blowfish, CAST, or `none`) is offered. |
+| `ssh-facts` | info | Server banner and offered key-exchange/host-key lists recorded for inventory; not a risk by itself. |
+
+### SBOM (`src/lib/sbom.ts`)
+
+| Rule ID | Severity | What it means |
+| --- | --- | --- |
+| `sbom-crypto-package` (finding `id` is `sbom-<package>`) | moderate | The SBOM lists a package matching the built-in crypto-package patterns (JWT, general RSA, elliptic-curve, or post-quantum libraries); this does not prove the code path runs. |
+| `osv-vulnerability` (finding `id` is `osv-<vulnerability>-<package>`) | high | OSV reports a known vulnerability for that package version. |
+
+The GitHub/GitLab account key check (`src/lib/keys/`) emits no rule IDs: it grades each public SSH key and aggregates titled findings instead (for example, DSA and RSA below 2048 bits are high; other recognised classical keys are moderate).
 
 ## Architecture
 
