@@ -73,6 +73,8 @@ The cryptographic key assessment code in `src/lib/keys/` is adapted from [matinz
 
 A repository scan cannot see managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints. The website TLS check opens a connection from this server, so a CDN or load balancer may present a different certificate than the origin. The TLS client does not expose the negotiated key exchange group, so post-quantum key exchange is reported as not observed rather than confirmed or denied. DNSKEY records for the whole zone are shown, and some may be published temporarily during a key rollover. Findings are leads for a human reviewer, not a certification of safety or of compromise. Never paste private keys, passwords, or secrets into the tool.
 
+The repository's own CI scan (`.github/workflows/crypto-scan.yml`) excludes `src/lib/` (which holds the detection rules themselves), `test/`, `scripts/`, `src/components/scan-workspace.tsx`, and `src/app/api/scan/route.ts`, to avoid flagging its own fixtures and engines — so the scanner's engine code is not self-scanned. That CI gate uses `--fail-on high`, so moderate findings currently pass. A false positive on this repo's own `package.json` is tracked in [issue #7](https://github.com/utachicodes/moveon/issues/7), which also covers tightening the gate to moderate.
+
 ## Standards and further reading
 
 - [NIST Post-Quantum Cryptography](https://www.nist.gov/pqc)
