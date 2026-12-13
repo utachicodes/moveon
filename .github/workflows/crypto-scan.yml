@@ -33,8 +33,8 @@ jobs:
             --exclude src/app/api/scan/route.ts \
             > moveon-report.json
 
-      - name: Gate on high severity findings
-        run: npx tsx scripts/scan-cli.ts gate moveon-report.json --fail-on high
+      - name: Gate on moderate severity findings
+        run: npx tsx scripts/scan-cli.ts gate moveon-report.json --fail-on moderate
 
       - name: Upload assessment
         if: always()

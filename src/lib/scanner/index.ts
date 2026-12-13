@@ -37,9 +37,135 @@ function matchingLines(content: string, pattern: RegExp): { line: number; text: 
   return out;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function containsPackage(text: string, name: string): boolean {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^a-z0-9_-])${escaped}(?:$|[^a-z0-9_-])`, "i").test(text);
+  return new RegExp(`(?:^|[^a-z0-9_-])${escapeRegExp(name)}(?:$|[^a-z0-9_-])`, "i").test(text);
+}
+
+/**
+ * Package names declared in a JSON manifest's dependency sections, or null
+ * when the JSON cannot be parsed. Dependency findings in JSON manifests are
+ * only reported for these declared names, so prose in fields such as
+ * "description" can never trigger a rule (issue #7).
+ */
+function jsonDeclaredPackages(manifestPath: string, content: string): Set<string> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return new Set();
+  const record = parsed as Record<string, unknown>;
+  const sections = /composer\.json$/i.test(manifestPath)
+    ? ["require", "require-dev"]
+    : ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "bundledDependencies", "bundleDependencies"];
+  const names = new Set<string>();
+  for (const section of sections) {
+    const value = record[section];
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (typeof entry === "string") names.add(entry.toLowerCase());
+      }
+    } else if (value && typeof value === "object") {
+      for (const key of Object.keys(value)) names.add(key.toLowerCase());
+    }
+  }
+  return names;
+}
+
+function tokenDeclaresPackage(token: string, packages: string[]): boolean {
+  const lower = token.toLowerCase();
+  return packages.some((name) => {
+    const pkg = name.toLowerCase();
+    return lower === pkg || containsPackage(lower, pkg);
+  });
+}
+
+function firstQuotedString(text: string): string | null {
+  const match = text.match(/"([^"]*)"|'([^']*)'/);
+  return match ? (match[1] ?? match[2] ?? "") : null;
+}
+
+/** Lines that are prose (XML <description> blocks, multi-line description strings). */
+function proseLineFlags(lines: string[]): boolean[] {
+  const flags = lines.map(() => false);
+  let inXmlDescription = false;
+  let multilineDelim = "";
+  lines.forEach((line, index) => {
+    if (inXmlDescription) {
+      flags[index] = true;
+      if (line.includes("</description>")) inXmlDescription = false;
+      return;
+    }
+    if (multilineDelim) {
+      flags[index] = true;
+      if (line.includes(multilineDelim)) multilineDelim = "";
+      return;
+    }
+    if (/<description\b[^>]*>/i.test(line) && !line.includes("</description>")) {
+      flags[index] = true;
+      inXmlDescription = true;
+      return;
+    }
+    const match = line.match(/^\s*(?:description|summary)\s*=\s*("""|''')/);
+    if (match && !line.slice(line.indexOf(match[1]) + match[1].length).includes(match[1])) {
+      flags[index] = true;
+      multilineDelim = match[1];
+    }
+  });
+  return flags;
+}
+
+/**
+ * True when a non-JSON manifest line declares a dependency: the package must
+ * appear as an identifier (line-leading key/token, a `require`/`gem`/Gradle
+ * declaration argument, an XML artifactId/groupId, or a quoted entry of a
+ * `dependencies = [...]` list), never as prose in a description/metadata field.
+ */
+function lineDeclaresPackage(rawLine: string, packages: string[]): boolean {
+  const line = rawLine.trim();
+  if (!line || line.startsWith("#") || line.startsWith("//") || line.startsWith("<!--")) return false;
+  // Metadata assignments / elements describe the project itself, not a dependency.
+  if (/^(?:description|summary|title|homepage|readme|license|authors?|maintainers?)\b[^=<>]*[=:]/i.test(line)) return false;
+  if (/^<(?:description|name|summary|title|url|licenses?)>/i.test(line)) return false;
+
+  const xmlIds = [...line.matchAll(/<(?:artifactId|groupId)>\s*([^<]+?)\s*</gi)];
+  if (xmlIds.length) return xmlIds.some((m) => tokenDeclaresPackage(m[1], packages));
+
+  if (line.startsWith("[")) {
+    const segments = line.replace(/^\[+|\]+$/g, "").split(".").map((part) => part.trim().toLowerCase());
+    const depIndex = segments.findIndex((part) => part === "dependencies" || part.endsWith("-dependencies"));
+    if (depIndex < 0) return false;
+    return segments.slice(depIndex + 1).some((segment) => tokenDeclaresPackage(segment, packages));
+  }
+
+  const keyword = line.match(/^(require|gem|implementation|api|compileOnly|runtimeOnly|testImplementation|testCompileOnly|testRuntimeOnly|classpath|kapt|annotationProcessor)\b/i);
+  if (keyword) {
+    const rest = line.slice(keyword[0].length).trim();
+    const quoted = firstQuotedString(rest);
+    const token = quoted ?? rest.split(/[\s("']/, 1)[0] ?? "";
+    return tokenDeclaresPackage(token, packages);
+  }
+
+  if (/^["']?[\w.-]*dependencies["']?\s*[:=]/i.test(line) && line.includes("=")) {
+    const quotedStrings = [...line.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2] ?? "");
+    if (quotedStrings.some((value) => tokenDeclaresPackage(value, packages))) return true;
+  }
+
+  const stripped = line.replace(/^[-*]\s+/, "").replace(/^["']/, "");
+  const tokenMatch = stripped.match(/^([^\s"'<>=~!()\[\]{},;]+)/);
+  if (!tokenMatch) return false;
+  const token = tokenMatch[1];
+  if (!tokenDeclaresPackage(token, packages)) return false;
+  const rest = stripped.slice(token.length).trimStart();
+  if (!rest) return true;
+  // `pkg = ...`, `pkg>=1`, `pkg "1"`, `pkg v1.2`, `pkg,`, `pkg; marker` are
+  // declarations; `pkg is a ...` / `pkg readiness ...` is prose.
+  return /^[=<>~!["'({,;:]/.test(rest) || /^v?\d/.test(rest);
 }
 
 interface FindingBase {
@@ -124,14 +250,44 @@ export function detectFindings(files: ScanInput["files"], inventory: ScanInput["
     }
 
     if (MANIFEST.test(file.path)) {
+      const lines = file.content.split(/\r?\n/);
+      const isJsonManifest = /(?:package\.json|composer\.json)$/i.test(file.path);
+      const declared = isJsonManifest ? jsonDeclaredPackages(file.path, file.content) : null;
+      const prose = isJsonManifest ? null : proseLineFlags(lines);
+      const toEvidence = (ruleId: string, indexes: number[]): Evidence[] =>
+        indexes.slice(0, MAX_EVIDENCE).map((index) => ({
+          file: file.path,
+          line: index + 1,
+          snippet: redact(lines[index]),
+          ruleId,
+        }));
+
       for (const rule of DEPENDENCY_RULES) {
-        const items: Evidence[] = [];
-        for (const [index, text] of file.content.split(/\r?\n/).entries()) {
-          if (!rule.packages.some((name) => containsPackage(text, name))) continue;
-          items.push({ file: file.path, line: index + 1, snippet: redact(text), ruleId: rule.id });
-          if (items.length >= MAX_EVIDENCE) break;
+        let indexes: number[] = [];
+        if (isJsonManifest && declared) {
+          // Declared keys only: description/keyword prose cannot match.
+          const matched = rule.packages.filter((name) => declared.has(name.toLowerCase()));
+          if (matched.length) {
+            indexes = lines.flatMap((text, index) =>
+              matched.some((name) => new RegExp(`["']${escapeRegExp(name)}["']\\s*:`, "i").test(text)) ? [index] : [],
+            );
+            if (!indexes.length) {
+              indexes = lines.flatMap((text, index) =>
+                matched.some((name) => containsPackage(text, name)) ? [index] : [],
+              );
+            }
+          }
+        } else if (isJsonManifest) {
+          // Unparseable JSON: still require the package to be a key, not a value.
+          indexes = lines.flatMap((text, index) =>
+            rule.packages.some((name) => new RegExp(`["']${escapeRegExp(name)}["']\\s*:`, "i").test(text)) ? [index] : [],
+          );
+        } else {
+          indexes = lines.flatMap((text, index) =>
+            !prose?.[index] && lineDeclaresPackage(text, rule.packages) ? [index] : [],
+          );
         }
-        add(dependencyBase(rule), items);
+        add(dependencyBase(rule), toEvidence(rule.id, indexes));
       }
     }
   }
