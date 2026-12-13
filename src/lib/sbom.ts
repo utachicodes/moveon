@@ -42,6 +42,14 @@ function ecosystemOf(purl: string | null): string | null {
   return null;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function usableName(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 export function parseSbom(text: string): SbomPackage[] {
   let data: unknown;
   try {
@@ -51,34 +59,51 @@ export function parseSbom(text: string): SbomPackage[] {
   }
 
   const packages: SbomPackage[] = [];
+  const seen = new Set<string>();
+  const add = (pkg: SbomPackage) => {
+    // SbomPackage drops the purl itself, so name+version+ecosystem is the identity left.
+    const key = `${pkg.ecosystem ?? ""}\0${pkg.name}\0${pkg.version ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    packages.push(pkg);
+  };
   if (Array.isArray(data)) {
     for (const item of data) {
-      const entry = item as Record<string, unknown>;
-      if (typeof entry.name === "string") {
-        packages.push({ name: entry.name, version: typeof entry.version === "string" ? entry.version : null, ecosystem: ecosystemOf(typeof entry.purl === "string" ? entry.purl : null) });
-      }
+      const entry = asRecord(item);
+      const name = entry ? usableName(entry.name) : null;
+      if (!entry || !name) continue;
+      add({ name, version: typeof entry.version === "string" ? entry.version : null, ecosystem: ecosystemOf(typeof entry.purl === "string" ? entry.purl : null) });
     }
   } else if (data && typeof data === "object") {
     const root = data as Record<string, unknown>;
     if (root.bomFormat === "CycloneDX" && Array.isArray(root.components)) {
       for (const item of root.components) {
-        const component = item as Record<string, unknown>;
-        if (typeof component.name !== "string") continue;
-        packages.push({
-          name: component.name,
+        const component = asRecord(item);
+        const name = component ? usableName(component.name) : null;
+        if (!component || !name) continue;
+        add({
+          name,
           version: typeof component.version === "string" ? component.version : null,
           ecosystem: ecosystemOf(typeof component.purl === "string" ? component.purl : null),
         });
       }
     } else if (typeof root.spdxVersion === "string" && Array.isArray(root.packages)) {
       for (const item of root.packages) {
-        const entry = item as Record<string, unknown>;
-        if (typeof entry.name !== "string") continue;
-        const purl = Array.isArray(entry.externalRefs)
-          ? (entry.externalRefs as Record<string, unknown>[]).find((ref) => String(ref.referenceLocator ?? "").startsWith("pkg:"))?.referenceLocator
-          : undefined;
-        packages.push({
-          name: entry.name,
+        const entry = asRecord(item);
+        const name = entry ? usableName(entry.name) : null;
+        if (!entry || !name) continue;
+        let purl: unknown;
+        if (Array.isArray(entry.externalRefs)) {
+          for (const rawRef of entry.externalRefs) {
+            const locator = asRecord(rawRef)?.referenceLocator;
+            if (typeof locator === "string" && /^pkg:/i.test(locator)) {
+              purl = locator;
+              break;
+            }
+          }
+        }
+        add({
+          name,
           version: typeof entry.versionInfo === "string" ? entry.versionInfo : null,
           ecosystem: ecosystemOf(typeof purl === "string" ? purl : null),
         });
