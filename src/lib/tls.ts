@@ -1,3 +1,4 @@
+// moveon-scan-ignore: TLS probe names the legacy protocols and algorithms it checks for
 // Deterministic TLS inspection using Node's HTTPS client. No AI and no
 // third-party scanner: connect, read the negotiated protocol, cipher and
 // certificate, then assess them against known deprecations and NIST guidance.

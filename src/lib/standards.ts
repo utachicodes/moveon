@@ -1,3 +1,4 @@
+// moveon-scan-ignore: standards data table names algorithms
 // A small, explicit knowledge base. Everything here is traceable to NIST
 // FIPS 203/204/205 and the NIST PQC migration guidance. No unverified
 // library or implementation is recommended.

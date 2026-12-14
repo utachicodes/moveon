@@ -1,3 +1,4 @@
+// moveon-scan-ignore: detection rule definitions name the algorithms they detect
 import { REPLACEMENTS } from "../standards";
 import type { Algorithm, Category, Confidence, Complexity, Exposure, Severity, Usage } from "../types";
 

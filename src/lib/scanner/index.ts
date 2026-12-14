@@ -22,6 +22,22 @@ const MAX_EVIDENCE = 4;
 const MANIFEST = /(?:^|\/)(?:package\.json|requirements[^\/]*\.txt|pyproject\.toml|Pipfile|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Cargo\.toml|Gemfile|composer\.json)$/i;
 const SKIP_PATH = /(?:^|\/)(?:node_modules|\.git|dist|build|vendor|coverage|\.next)(?:\/|$)/i;
 
+const SUPPRESS_MARKER = /moveon-scan-ignore:\s*\S+/;
+
+/**
+ * A file opts out of scanning when one of its first 10 lines carries
+ * `moveon-scan-ignore: <reason>`. The reason is required: detector
+ * engines and crypto data files name the algorithms they handle, and
+ * each opt-out must say why in the file itself. Exported for tests and
+ * for `filesScanned` accounting in `buildProject`.
+ */
+export function isScanSuppressed(content: string): boolean {
+  return content
+    .split(/\r?\n/)
+    .slice(0, 10)
+    .some((line) => SUPPRESS_MARKER.test(line));
+}
+
 function exposureForPath(path: string): Exposure {
   if (/(?:nginx|apache|tls|cert|ingress|gateway|server|api|deploy)/i.test(path)) return "internet";
   if (/(?:test|spec|example|demo|docs|fixture)/i.test(path)) return "local";
@@ -236,7 +252,7 @@ export function detectFindings(files: ScanInput["files"], inventory: ScanInput["
   };
 
   for (const file of files) {
-    if (SKIP_PATH.test(file.path)) continue;
+    if (SKIP_PATH.test(file.path) || isScanSuppressed(file.content)) continue;
 
     for (const rule of SOURCE_RULES) {
       if (rule.pathPattern && !rule.pathPattern.test(file.path)) continue;
@@ -348,7 +364,7 @@ export function buildProject(input: ScanInput, id: string): Project {
     source: { kind: input.kind, ref: input.kind === "github" ? input.repo : input.name },
     stack: input.stack,
     createdAt: new Date().toISOString(),
-    filesScanned: input.files.length,
+    filesScanned: input.files.filter((file) => !isScanSuppressed(file.content)).length,
     findings,
     summary: summarize(findings),
     limits: [...new Set([...repoLimits, ...LIMITATIONS])],

@@ -1,3 +1,4 @@
+// moveon-scan-ignore: type unions name algorithms
 export type Severity = "high" | "moderate" | "info" | "positive";
 export type Sensitivity = "public" | "internal" | "confidential";
 export type Retention = "short" | "long" | "permanent";

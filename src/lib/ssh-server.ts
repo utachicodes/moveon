@@ -1,3 +1,4 @@
+// moveon-scan-ignore: SSH probe names the host-key algorithms it checks for
 // Reads the public SSH handshake offered by a server. No login, no keys, no
 // credentials. The client sends a minimal KEXINIT and parses the server's
 // algorithms from the SSH binary packet.

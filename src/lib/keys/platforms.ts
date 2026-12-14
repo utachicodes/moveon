@@ -1,3 +1,4 @@
+// moveon-scan-ignore: platform support data names algorithms
 // Verified facts from matinzd/amiquantumready (MIT license).
 // Every value here should be checked against a primary source and dated.
 

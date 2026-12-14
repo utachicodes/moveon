@@ -1,3 +1,4 @@
+// moveon-scan-ignore: key parser names the key families it parses
 // Adapted from matinzd/amiquantumready (MIT license).
 // Parses OpenSSH public key lines. Only public data is read.
 

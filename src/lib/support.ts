@@ -1,3 +1,4 @@
+// moveon-scan-ignore: support matrix data names algorithms
 // Dated, sourced facts about post-quantum support. Every entry carries the
 // date it was checked and a primary or project source. Claims are kept narrow
 // on purpose: if a vendor has not published a fact, we do not invent one.

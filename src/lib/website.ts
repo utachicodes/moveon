@@ -1,3 +1,4 @@
+// moveon-scan-ignore: website checks name the protocols and algorithms they inspect
 // Public website checks: DNSSEC keys through Google Public DNS and HTTPS
 // response headers. Adapted from matinzd/amiquantumready (MIT license).
 // Nothing is stored and no authenticated or private data is requested.

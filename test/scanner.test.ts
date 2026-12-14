@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { detectFindings, summarize } from "../src/lib/scanner";
+import { detectFindings, isScanSuppressed, summarize } from "../src/lib/scanner";
 import type { ScanFile } from "../src/lib/types";
 
 const files: ScanFile[] = [
@@ -114,5 +114,21 @@ describe("deterministic scanner", () => {
     const finding = declared.find((f) => f.ruleId === "dep-rsa-lib");
     expect(finding).toBeDefined();
     expect(finding?.evidence[0]?.line).toBe(2);
+  });
+
+  it("skips files carrying a moveon-scan-ignore marker with a reason", () => {
+    const content = [
+      "// moveon-scan-ignore: detector data names algorithms by design",
+      'const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });',
+    ].join("\n");
+    expect(isScanSuppressed(content)).toBe(true);
+    expect(detectFindings([{ path: "src/lib/engine.ts", content }], [])).toEqual([]);
+  });
+
+  it("does not suppress on a bare marker, a missing reason, or a late marker", () => {
+    expect(isScanSuppressed("// moveon-scan-ignore:\nconst x = 1;")).toBe(false);
+    expect(isScanSuppressed("// moveon-scan-ignore\nconst x = 1;")).toBe(false);
+    const late = [...Array(10).fill("// filler"), "// moveon-scan-ignore: too late", "const x = 1;"].join("\n");
+    expect(isScanSuppressed(late)).toBe(false);
   });
 });
