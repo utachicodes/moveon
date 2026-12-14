@@ -21,12 +21,12 @@ jobs:
 
       - run: npm ci
 
-      # Excludes below avoid the scanner flagging its own fixtures/engines;
-      # src/lib/ holds the detection rules themselves (documented gap).
+      # Excludes below avoid the scanner flagging its own fixtures. Engine
+      # files under src/lib/ opt out individually with a
+      # `moveon-scan-ignore: <reason>` header instead of a blanket exclude.
       - name: Scan repository
         run: |
           npx tsx scripts/scan-cli.ts local . --json \
-            --exclude src/lib/ \
             --exclude test/ \
             --exclude scripts/ \
             --exclude src/components/scan-workspace.tsx \

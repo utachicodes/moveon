@@ -70,7 +70,7 @@ npm run scan -- compare old-report.json report.json
 npm run scan -- gate report.json --fail-on high
 ```
 
-- `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `src/lib/`, `test/`, `scripts/`, and two source files (see Limitations).
+- `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `test/`, `scripts/`, and two source files (see Limitations). A file can also opt out of scanning itself with a `moveon-scan-ignore: <reason>` marker in its first 10 lines; detectors skip such files entirely.
 - `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `npm run --silent scan -- ...` — or `npx tsx scripts/scan-cli.ts ...`, as CI does — because without `--silent` npm prints a banner to stdout that corrupts `report.json`, and `gate`/`compare` then fail to parse it.
 - `--fail-on high|moderate|none` (default `none`) is supported by `local`, `website`, `ssh`, `sbom`, and `gate`. `gate` exits 1 when a finding is at or above the chosen threshold and 0 otherwise, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new finding at that severity; the scan commands apply the same gate after printing their report. Unknown commands, missing arguments, and unreadable or invalid JSON files also exit 1. No API key or account is needed for local scans.
 
@@ -164,7 +164,7 @@ The cryptographic key assessment code in `src/lib/keys/` is adapted from [matinz
 
 A repository scan cannot see managed cloud services, proprietary SaaS, runtime configuration, or external TLS endpoints. The website TLS check opens a connection from this server, so a CDN or load balancer may present a different certificate than the origin. The TLS client does not expose the negotiated key exchange group, so post-quantum key exchange is reported as not observed rather than confirmed or denied. DNSKEY records for the whole zone are shown, and some may be published temporarily during a key rollover. Findings are leads for a human reviewer, not a certification of safety or of compromise. Never paste private keys, passwords, or secrets into the tool.
 
-The repository's own CI scan (`.github/workflows/crypto-scan.yml`) excludes `src/lib/` (which holds the detection rules themselves), `test/`, `scripts/`, `src/components/scan-workspace.tsx`, and `src/app/api/scan/route.ts`, to avoid flagging its own fixtures and engines — so the scanner's engine code is not self-scanned. That CI gate uses `--fail-on moderate`, so high and moderate findings fail the scan.
+The repository's own CI scan (`.github/workflows/crypto-scan.yml`) excludes `test/`, `scripts/`, `src/components/scan-workspace.tsx`, and `src/app/api/scan/route.ts`, to avoid flagging its own fixtures. Scanner engine and data files under `src/lib/` that name the algorithms they handle (the rules, key assessment, TLS and SSH probes, and the standards/support data) carry a `moveon-scan-ignore: <reason>` header in their first lines, and the scanner skips marked files; every other file under `src/lib/` is scanned. That CI gate uses `--fail-on moderate`, so high and moderate findings fail the scan.
 
 ## Standards and further reading
 

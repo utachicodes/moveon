@@ -1,3 +1,4 @@
+// moveon-scan-ignore: key assessment engine names the algorithms it grades
 // Adapted from matinzd/amiquantumready (MIT license).
 // Ratings are deliberately careful: quantum-vulnerable is never called broken.
 

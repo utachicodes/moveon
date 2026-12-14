@@ -1,3 +1,4 @@
+// moveon-scan-ignore: roadmap data names algorithms
 import type { Finding, Project } from "./types";
 
 export interface RoadmapStep {

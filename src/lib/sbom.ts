@@ -1,3 +1,4 @@
+// moveon-scan-ignore: SBOM checker names the algorithms it looks for
 // Parses CycloneDX, SPDX, or a simple package list and queries OSV for
 // version-specific vulnerability evidence. Crypto package detection stays
 // deterministic; OSV results are added as separate findings.
