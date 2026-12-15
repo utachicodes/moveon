@@ -26,16 +26,16 @@ Move On is a single-page developer tool for post-quantum cryptography readiness.
 ## Quick start
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 Open http://localhost:3000. No API keys are required.
 
 ```bash
-npm test        # unit tests
-npm run check   # type check
-npm run build   # production build
+bun run test        # unit tests
+bun run check   # type check
+bun run build   # production build
 ```
 
 ## Optional configuration
@@ -48,30 +48,30 @@ Copy `.env.example` to `.env.local` and set any of these:
 
 ## CLI and CI
 
-The same deterministic scanner runs without the website. `npm run scan -- --help` (or `help`, or no arguments) prints the usage below and exits 0; there is no per-subcommand `--help`/`-h` (`-h` prints the usage and exits 1):
+The same deterministic scanner runs without the website. `bun run scan -- --help` (or `help`, or no arguments) prints the usage below and exits 0; there is no per-subcommand `--help`/`-h` (`-h` prints the usage and exits 1):
 
 ```bash
-npm run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
-npm run scan -- website <domain> [--json] [--fail-on high|moderate|none]
-npm run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
-npm run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
-npm run scan -- compare <old.json> <new.json>
-npm run scan -- gate <report.json> --fail-on high|moderate|none
+bun run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
+bun run scan -- website <domain> [--json] [--fail-on high|moderate|none]
+bun run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
+bun run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
+bun run scan -- compare <old.json> <new.json>
+bun run scan -- gate <report.json> --fail-on high|moderate|none
 ```
 
 Examples:
 
 ```bash
-npm run --silent scan -- local . --json > report.json
-npm run scan -- website example.com --fail-on high
-npm run scan -- ssh ssh.example.com
-npm run scan -- sbom bom.json
-npm run scan -- compare old-report.json report.json
-npm run scan -- gate report.json --fail-on high
+bun run scan -- local . --json > report.json
+bun run scan -- website example.com --fail-on high
+bun run scan -- ssh ssh.example.com
+bun run scan -- sbom bom.json
+bun run scan -- compare old-report.json report.json
+bun run scan -- gate report.json --fail-on high
 ```
 
 - `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `test/`, `scripts/`, and two source files (see Limitations). A file can also opt out of scanning itself with a `moveon-scan-ignore: <reason>` marker in its first 10 lines; detectors skip such files entirely.
-- `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `npm run --silent scan -- ...` — or `npx tsx scripts/scan-cli.ts ...`, as CI does — because without `--silent` npm prints a banner to stdout that corrupts `report.json`, and `gate`/`compare` then fail to parse it.
+- `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `bun run scan -- ...` — or `bunx tsx scripts/scan-cli.ts ...`, as CI does, so only the JSON report reaches the file. Extra banners in the file would make `gate`/`compare` fail to parse it.
 - `--fail-on high|moderate|none` (default `none`) is supported by `local`, `website`, `ssh`, `sbom`, and `gate`. `gate` exits 1 when a finding is at or above the chosen threshold and 0 otherwise, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new finding at that severity; the scan commands apply the same gate after printing their report. Unknown commands, missing arguments, and unreadable or invalid JSON files also exit 1. No API key or account is needed for local scans.
 
 ## Findings

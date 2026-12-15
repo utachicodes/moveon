@@ -23,12 +23,12 @@ function usage(): void {
   console.log(`Move On scanner
 
 Usage:
-  npm run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
-  npm run scan -- website <domain> [--json] [--fail-on high|moderate|none]
-  npm run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
-  npm run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
-  npm run scan -- compare <old.json> <new.json>
-  npm run scan -- gate <report.json> --fail-on high|moderate|none
+  bun run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
+  bun run scan -- website <domain> [--json] [--fail-on high|moderate|none]
+  bun run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
+  bun run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
+  bun run scan -- compare <old.json> <new.json>
+  bun run scan -- gate <report.json> --fail-on high|moderate|none
 
 The gateway commands read local files and public endpoints only. Nothing is stored.`);
 }
