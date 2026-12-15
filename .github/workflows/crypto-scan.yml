@@ -17,16 +17,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+      - uses: oven-sh/setup-bun@v2
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
 
       # Excludes below avoid the scanner flagging its own fixtures. Engine
       # files under src/lib/ opt out individually with a
       # `moveon-scan-ignore: <reason>` header instead of a blanket exclude.
       - name: Scan repository
         run: |
-          npx tsx scripts/scan-cli.ts local . --json \
+          bunx tsx scripts/scan-cli.ts local . --json \
             --exclude test/ \
             --exclude scripts/ \
             --exclude src/components/scan-workspace.tsx \
@@ -34,7 +34,7 @@ jobs:
             > moveon-report.json
 
       - name: Gate on moderate severity findings
-        run: npx tsx scripts/scan-cli.ts gate moveon-report.json --fail-on moderate
+        run: bunx tsx scripts/scan-cli.ts gate moveon-report.json --fail-on moderate
 
       - name: Upload assessment
         if: always()
@@ -51,11 +51,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
       - name: Typecheck
-        run: npm run check
+        run: bun run check
       - name: Unit tests
-        run: npm test
+        run: bun run test
       - name: Build
-        run: npm run build
+        run: bun run build
