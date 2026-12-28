@@ -4,6 +4,7 @@
 // algorithms from the SSH binary packet.
 
 import net from "node:net";
+import { resolvePublicAddresses } from "./net-guard";
 import { REPLACEMENTS } from "./standards";
 import type { Finding, Severity } from "./types";
 
@@ -78,12 +79,20 @@ export async function inspectSshServer(input: string, port = 22): Promise<SshSer
     macs: [],
     error: null,
   };
-  if (!host || !/^[a-z\d.-]+$/i.test(host)) {
+  if (!host) {
     return { ...facts, error: "Enter a valid hostname." };
   }
 
+  let addresses: string[];
+  try {
+    addresses = await resolvePublicAddresses(host);
+  } catch (error) {
+    return { ...facts, error: error instanceof Error ? error.message : "Enter a valid hostname." };
+  }
+  const connectHost = addresses[0];
+
   return new Promise((resolve) => {
-    const socket = net.createConnection({ host, port });
+    const socket = net.createConnection({ host: connectHost, port });
     let bannerDone = false;
     let buffer = Buffer.alloc(0);
     let finished = false;

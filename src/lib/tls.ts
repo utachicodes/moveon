@@ -5,6 +5,7 @@
 
 import https from "node:https";
 import type { TLSSocket } from "node:tls";
+import { resolvePublicAddresses } from "./net-guard";
 import { REPLACEMENTS } from "./standards";
 import type { Algorithm, Finding, Severity } from "./types";
 
@@ -184,11 +185,11 @@ function describe(value: unknown): string {
     .join(", ");
 }
 
-function handshake(host: string, rejectUnauthorized: boolean): Promise<Handshake> {
+function handshake(host: string, connectHost: string, rejectUnauthorized: boolean): Promise<Handshake> {
   return new Promise((resolve) => {
     const request = https.request(
       {
-        host,
+        host: connectHost,
         port: 443,
         method: "HEAD",
         path: "/",
@@ -252,7 +253,12 @@ function handshake(host: string, rejectUnauthorized: boolean): Promise<Handshake
 }
 
 export async function inspectTls(host: string): Promise<TlsFacts> {
-  const [insecure, strict] = await Promise.all([handshake(host, false), handshake(host, true)]);
+  const addresses = await resolvePublicAddresses(host);
+  const connectHost = addresses[0];
+  const [insecure, strict] = await Promise.all([
+    handshake(host, connectHost, false),
+    handshake(host, connectHost, true),
+  ]);
   const main = insecure.error ? strict : insecure;
   const hsts = main.headers["strict-transport-security"];
   return {
