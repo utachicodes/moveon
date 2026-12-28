@@ -51,7 +51,7 @@ Copy `.env.example` to `.env.local` and set any of these:
 The same deterministic scanner runs without the website. `bun run scan -- --help` (or `help`, or no arguments) prints the usage below and exits 0; there is no per-subcommand `--help`/`-h` (`-h` prints the usage and exits 1):
 
 ```bash
-bun run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
+bun run scan -- local [path] [--json] [--exclude path] [--max-files n] [--fail-on high|moderate|none]
 bun run scan -- website <domain> [--json] [--fail-on high|moderate|none]
 bun run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
 bun run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
@@ -70,7 +70,7 @@ bun run scan -- compare old-report.json report.json
 bun run scan -- gate report.json --fail-on high
 ```
 
-- `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `test/`, `scripts/`, and two source files (see Limitations). A file can also opt out of scanning itself with a `moveon-scan-ignore: <reason>` marker in its first 10 lines; detectors skip such files entirely.
+- `local` takes an optional path that defaults to `.`. `--exclude path` is `local`-only and may be repeated; the CI scan uses it for `test/`, `scripts/`, and two source files (see Limitations). A file can also opt out of scanning itself with a `moveon-scan-ignore: <reason>` marker in its first 10 lines; detectors skip such files entirely. `--max-files n` raises the per-scan file cap (default 500); files skipped for the cap or for size are listed under the report limits and warned on stderr.
 - `--json` is supported by `local`, `website`, `ssh`, and `sbom` (Markdown is the default); `compare` always prints JSON and takes neither `--json` nor `--fail-on`. When redirecting output to a file, use `bun run scan -- ...` — or `bunx tsx scripts/scan-cli.ts ...`, as CI does, so only the JSON report reaches the file. Extra banners in the file would make `gate`/`compare` fail to parse it.
 - `--fail-on high|moderate|none` (default `none`) is supported by `local`, `website`, `ssh`, `sbom`, and `gate`. `gate` exits 1 when a finding is at or above the chosen threshold and 0 otherwise, so `.github/workflows/crypto-scan.yml` can fail a pull request on a new finding at that severity; the scan commands apply the same gate after printing their report. Unknown commands, missing arguments, and unreadable or invalid JSON files also exit 1. No API key or account is needed for local scans.
 
