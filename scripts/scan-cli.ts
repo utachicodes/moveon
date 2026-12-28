@@ -5,6 +5,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { compareProjects } from "../src/lib/compare";
+import { isExcluded } from "../src/lib/exclude";
 import { toMarkdown } from "../src/lib/export";
 import { checkSbom } from "../src/lib/sbom";
 import { buildProject } from "../src/lib/scanner";
@@ -56,7 +57,7 @@ async function walk(root: string, excludes: string[]): Promise<ScanFile[]> {
       if (files.length >= MAX_FILES) return;
       const full = path.join(dir, entry.name);
       const relative = path.relative(root, full);
-      if (SKIP.test(relative) || excludes.some((item) => relative.includes(item))) continue;
+      if (SKIP.test(relative) || isExcluded(relative, excludes)) continue;
       if (entry.isDirectory()) {
         await visit(full);
       } else if (entry.isFile() && ALLOWED.test(entry.name)) {
