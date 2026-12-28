@@ -4,6 +4,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { UsageError, parseThreshold } from "../src/lib/cli-args";
 import { compareProjects } from "../src/lib/compare";
 import { isExcluded } from "../src/lib/exclude";
 import { toMarkdown } from "../src/lib/export";
@@ -32,11 +33,6 @@ Usage:
   bun run scan -- gate <report.json> --fail-on high|moderate|none
 
 The gateway commands read local files and public endpoints only. Nothing is stored.`);
-}
-
-function option(args: string[], name: string): string | undefined {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
 }
 
 function has(args: string[], flag: string): boolean {
@@ -117,7 +113,15 @@ async function main(): Promise<number> {
   }
 
   const json = has(args, "--json");
-  const threshold = (option(args, "--fail-on") || "none") as Severity | "none";
+  let threshold: Severity | "none";
+  try {
+    threshold = parseThreshold(args);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    console.error(error.message);
+    usage();
+    return 2;
+  }
   const excludes: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--exclude" && args[i + 1]) excludes.push(args[++i]);
