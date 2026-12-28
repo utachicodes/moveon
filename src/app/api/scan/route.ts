@@ -34,6 +34,9 @@ function bad(message: string, status = 400) {
 
 async function buildHandshakeProject(host: string, label: string) {
   const facts = await inspectSshServer(host);
+  if (facts.error && /private|loopback|reserved/i.test(facts.error)) {
+    throw new Error(facts.error);
+  }
   const findings = assessSshServer(facts);
   return {
     id: randomUUID(),
