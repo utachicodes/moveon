@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Move On deterministic scanner CLI. No AI, no accounts, no uploads.
 
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { compareProjects } from "../src/lib/compare";
 import { toMarkdown } from "../src/lib/export";
+import { DEFAULT_MAX_FILES, walk } from "../src/lib/local-walk";
 import { checkSbom } from "../src/lib/sbom";
 import { buildProject } from "../src/lib/scanner";
 import { DEFAULT_CONTEXT } from "../src/lib/score";
@@ -14,16 +15,11 @@ import { summarize } from "../src/lib/scanner";
 import type { Finding, Project, ScanFile, Severity } from "../src/lib/types";
 import { checkWebsite } from "../src/lib/website";
 
-const ALLOWED = /\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|cs|php|rs|json|ya?ml|toml|ini|conf|properties|gradle)$/i;
-const SKIP = /(?:^|\/)(?:node_modules|\.git|\.next|dist|build|vendor|coverage|\.data)(?:\/|$)/i;
-const MAX_FILES = 500;
-const MAX_BYTES = 180_000;
-
 function usage(): void {
   console.log(`Move On scanner
 
 Usage:
-  bun run scan -- local [path] [--json] [--exclude path] [--fail-on high|moderate|none]
+  bun run scan -- local [path] [--json] [--exclude path] [--max-files n] [--fail-on high|moderate|none]
   bun run scan -- website <domain> [--json] [--fail-on high|moderate|none]
   bun run scan -- ssh <host> [--json] [--fail-on high|moderate|none]
   bun run scan -- sbom <file.json> [--json] [--fail-on high|moderate|none]
@@ -40,34 +36,6 @@ function option(args: string[], name: string): string | undefined {
 
 function has(args: string[], flag: string): boolean {
   return args.includes(flag);
-}
-
-async function walk(root: string, excludes: string[]): Promise<ScanFile[]> {
-  const files: ScanFile[] = [];
-  async function visit(dir: string): Promise<void> {
-    if (files.length >= MAX_FILES) return;
-    let entries: { name: string; isDirectory(): boolean; isFile(): boolean }[] = [];
-    try {
-      entries = await readdir(dir, { withFileTypes: true, encoding: "utf8" });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (files.length >= MAX_FILES) return;
-      const full = path.join(dir, entry.name);
-      const relative = path.relative(root, full);
-      if (SKIP.test(relative) || excludes.some((item) => relative.includes(item))) continue;
-      if (entry.isDirectory()) {
-        await visit(full);
-      } else if (entry.isFile() && ALLOWED.test(entry.name)) {
-        const info = await stat(full);
-        if (info.size > MAX_BYTES) continue;
-        files.push({ path: relative, content: (await readFile(full, "utf8")).slice(0, MAX_BYTES) });
-      }
-    }
-  }
-  await visit(root);
-  return files;
 }
 
 function gate(project: Project, threshold: Severity | "none"): number {
@@ -117,6 +85,7 @@ async function main(): Promise<number> {
 
   const json = has(args, "--json");
   const threshold = (option(args, "--fail-on") || "none") as Severity | "none";
+  const maxFilesArg = option(args, "--max-files");
   const excludes: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--exclude" && args[i + 1]) excludes.push(args[++i]);
@@ -146,8 +115,12 @@ async function main(): Promise<number> {
   let project: Project;
   if (command === "local") {
     const target = args[0] && !args[0].startsWith("--") ? args[0] : ".";
-    const files = await walk(path.resolve(target), excludes);
-    project = buildProject({ kind: "upload", name: `CLI scan: ${target}`, files, inventory: [], stack: [], context: DEFAULT_CONTEXT }, randomUUID());
+    const maxFiles = maxFilesArg === undefined ? DEFAULT_MAX_FILES : Number(maxFilesArg);
+    if (!Number.isInteger(maxFiles) || maxFiles < 1) throw new Error("--max-files must be a positive integer");
+    const walked = await walk(path.resolve(target), excludes, maxFiles);
+    project = buildProject({ kind: "upload", name: `CLI scan: ${target}`, files: walked.files, inventory: [], stack: [], context: DEFAULT_CONTEXT }, randomUUID());
+    project.limits = [...walked.limits, ...project.limits];
+    for (const limit of walked.limits) console.error(`Warning: ${limit}`);
   } else if (command === "website") {
     if (!args[0]) throw new Error("Usage: website <domain>");
     project = await checkWebsite(args[0], `Website: ${args[0]}`);
