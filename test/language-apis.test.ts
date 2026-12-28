@@ -31,6 +31,23 @@ const cases: [string, string, string, string[]][] = [
   ["weak CSP", "A.cs", "var x = new RSACryptoServiceProvider(1024);", ["rsa-usage", "weak-rsa-size"]],
   ["ECDiffieHellman", "A.cs", "using var e = ECDiffieHellman.Create();", ["ecdh-usage"]],
 
+  // Forms that were missed or mis-sized
+  ["pyca weak keygen after a nested call", "a.py", "k = rsa.generate_private_key(public_exponent=65537, backend=default_backend(), key_size=1024)", ["rsa-key-generation", "weak-rsa-size"]],
+  ["pyca weak keygen, positional", "a.py", "k = rsa.generate_private_key(65537, 1024)", ["rsa-key-generation", "weak-rsa-size"]],
+  ["RSA.Create with a variable size", "A.cs", "var r = RSA.Create(keySize);", ["rsa-usage"]],
+  ["RSA.Create with parameters", "A.cs", "var r = RSA.Create(parameters);", ["rsa-usage"]],
+  ["RSA.Create with a named weak size", "A.cs", "var r = RSA.Create(keySizeInBits: 1024);", ["rsa-usage", "weak-rsa-size"]],
+  ["weak RSACng", "A.cs", "var r = new RSACng(1024);", ["rsa-usage", "weak-rsa-size"]],
+  ["Ruby weak keygen without parentheses", "a.rb", "key = OpenSSL::PKey::RSA.new 1024", ["rsa-key-generation", "weak-rsa-size"]],
+  ["sign call naming RSA", "a.ts", "const s = sign(data, RSA_KEY);", ["rsa-signature"]],
+  ["nginx TLS 1.2", "nginx.conf", "ssl_protocols TLSv1.2 TLSv1.3;", ["tls-no-pq"]],
+  ["SSH legacy host key", "sshd_config", "HostKeyAlgorithms ssh-ed25519,ssh-rsa", ["ed25519-usage", "ssh-host-key"]],
+
+  // TLS versions
+  ["TLS 1.0 and 1.1", "nginx.conf", "ssl_protocols TLSv1 TLSv1.1;", ["tls-legacy"]],
+  ["TLS 1.0 spelled out", "openssl.cnf", "MinProtocol = TLSv1.0", ["tls-legacy"]],
+  ["TLS 1.0 ending a sentence", "a.md", "This endpoint still allows TLSv1.", ["tls-legacy"]],
+
   // Web Crypto and Node
   ["WebCrypto RSA-OAEP", "a.ts", 'const alg = { name: "RSA-OAEP", hash: "SHA-256" };', ["rsa-usage"]],
   ["WebCrypto PKCS1", "a.ts", "const alg = { name: 'RSASSA-PKCS1-v1_5' };", ["rsa-signature"]],
@@ -62,6 +79,7 @@ describe("language crypto APIs", () => {
     ["HMAC WebCrypto", "a.ts", 'const alg = { name: "HMAC", hash: "SHA-256" };'],
     ["lookalike identifiers", "a.ts", "const universalRSAdapter = traversal.create(1024); myrsa.generate_private_keyring();"],
     ["unrelated asymmetric import", "a.py", "from cryptography.hazmat.primitives.asymmetric import padding"],
+    ["TLS 1.3 only", "nginx.conf", "ssl_protocols TLSv1.3;"],
     ["TLS cipher suite name", "a.conf", "ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384;"],
   ])("stays quiet on %s", (_name, path, content) => {
     expect(ids(path, content)).toEqual([]);
@@ -69,10 +87,18 @@ describe("language crypto APIs", () => {
 });
 
 describe("hostile long lines", () => {
-  it("scans a file made of repeated near-matches quickly", () => {
-    const content = `${"from x.asymmetric import ".repeat(3500)}\n${"rsa.generate_private_key( ".repeat(3500)}`;
+  it.each([
+    "from x.asymmetric import ",
+    "rsa.generate_private_key( ",
+    "rsa.GenerateKey(",
+    "RsaPrivateKey::new(",
+    "sign(",
+    "ssl_protocols ",
+    "HostKeyAlgorithms ",
+  ])("scans a 180 KB line of repeated %j quickly", (seed) => {
+    const content = seed.repeat(Math.ceil(180_000 / seed.length)).slice(0, 180_000);
     const started = performance.now();
     detectFindings([{ path: "a.py", content }], []);
-    expect(performance.now() - started).toBeLessThan(5000);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });
